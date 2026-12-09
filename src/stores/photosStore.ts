@@ -24,13 +24,20 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as PhotoSearchResults
   }
 
-  const upload = async (files: File[], relativePaths: string[], metaDataChunk?: string) => {
+  const upload = async (
+    files: File[],
+    relativePaths: string[],
+    metaDataChunk?: string,
+    applyFolderFromToPhotos = false,
+  ) => {
     const formData = new FormData()
 
     files.forEach(file => formData.append('files', file))
     relativePaths.forEach(path => formData.append('relativePaths', path))
     if (metaDataChunk)
       formData.append('metaDataChunk', metaDataChunk)
+    if (applyFolderFromToPhotos)
+      formData.append('applyFolderFromToPhotos', 'true')
 
     const response = await axios.post('/photos/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePhotosStore } from '@/stores/photosStore'
+import { toIsoDate } from '@/utils/photoDates'
 import { extractPhotoCaptureDate } from '@/utils/photoExifDate'
 import { mergePhotoStaticMetadata } from '@/utils/photoMetadata'
 
@@ -26,6 +27,9 @@ const singlePhotoDate = ref<Date | null>(null)
 const place = ref('')
 const photoName = ref('')
 const people = ref<string[]>([])
+
+/** EXIF-derived From/To used to detect whether the user edited folder dates. */
+const exifFolderDateBaseline = ref<{ from: string; to: string } | null>(null)
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const folderInput = ref<HTMLInputElement | null>(null)
@@ -105,7 +109,27 @@ async function prepopulateDatesFromExif() {
       folderFromDate.value = earliest
     if (!folderToDate.value)
       folderToDate.value = latest
+    if (!exifFolderDateBaseline.value && folderFromDate.value && folderToDate.value) {
+      exifFolderDateBaseline.value = {
+        from: toIsoDate(folderFromDate.value),
+        to: toIsoDate(folderToDate.value),
+      }
+    }
   }
+}
+
+function shouldApplyFolderFromToPhotos() {
+  if (!isFolderUpload.value)
+    return false
+  if (!folderFromDate.value && !folderToDate.value)
+    return false
+  if (!exifFolderDateBaseline.value)
+    return true
+
+  const fromIso = folderFromDate.value ? toIsoDate(folderFromDate.value) : ''
+  const toIso = folderToDate.value ? toIsoDate(folderToDate.value) : ''
+
+  return fromIso !== exifFolderDateBaseline.value.from || toIso !== exifFolderDateBaseline.value.to
 }
 
 async function onFileInputChange(event: Event) {
@@ -224,6 +248,7 @@ function clearStaticMetadata() {
   place.value = ''
   photoName.value = ''
   people.value = []
+  exifFolderDateBaseline.value = null
 }
 
 function clearPending() {
@@ -267,7 +292,13 @@ async function upload() {
     const files = pending.value.map(item => item.file)
     const relativePaths = pending.value.map(item => item.relativePath)
     const chunk = buildUploadMetaDataChunk()
-    const uploaded = await photosStore.upload(files, relativePaths, chunk || undefined)
+
+    const uploaded = await photosStore.upload(
+      files,
+      relativePaths,
+      chunk || undefined,
+      shouldApplyFolderFromToPhotos(),
+    )
 
     successMessage.value = `Uploaded ${uploaded.length} photo(s).`
     pending.value = []
@@ -378,7 +409,7 @@ function goBack() {
       <VCardText>
         <p class="text-caption text-medium-emphasis mb-3">
           <template v-if="isFolderUpload">
-            Prefilled from photo EXIF when available (earliest → From, latest → To). Stored on the folder; each photo also keeps its own capture date. From only = a single day.
+            Prefilled from photo EXIF when available (earliest → From, latest → To). Leave as-is to keep each photo’s capture date. Change From/To to stamp every photo with the From date. From only = a single day.
           </template>
           <template v-else>
             Prefilled from the photo’s EXIF capture date when available. Stored as dateFrom and dateTo on the photo.
