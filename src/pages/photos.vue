@@ -368,15 +368,19 @@ onBeforeUnmount(() => {
               Folders
             </h3>
             <VList lines="two">
-              <VListItem
+              <div
                 v-for="folder in folders"
                 :key="String(folder.id)"
-                :title="photoDisplayName(folder.fileName, folder.metaDataChunk)"
-                :subtitle="photoDateLabel(folder.metaDataChunk) || undefined"
-                prepend-icon="ri-folder-line"
-                class="photo-result-item"
-                @click="openFolder(folder)"
-              />
+                :title="folder.fileName || undefined"
+              >
+                <VListItem
+                  :title="photoDisplayName(folder.fileName, folder.metaDataChunk)"
+                  :subtitle="photoDateLabel(folder.metaDataChunk) || undefined"
+                  prepend-icon="ri-folder-line"
+                  class="photo-result-item"
+                  @click="openFolder(folder)"
+                />
+              </div>
             </VList>
           </div>
 
@@ -447,7 +451,7 @@ onBeforeUnmount(() => {
 
     <VCard v-else-if="view === 'folder'">
       <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
-        <span>{{ photoDisplayName(selectedFolder?.fileName, selectedFolder?.metaDataChunk) }}</span>
+        <span :title="selectedFolder?.fileName || undefined">{{ photoDisplayName(selectedFolder?.fileName, selectedFolder?.metaDataChunk) }}</span>
         <VBtn
           variant="tonal"
           prepend-icon="ri-arrow-left-line"
