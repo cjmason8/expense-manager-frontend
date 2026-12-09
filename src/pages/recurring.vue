@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { format } from 'date-fns'
-import DatePicker from 'primevue/datepicker'
 // eslint-disable-next-line no-restricted-imports
 import { VCardTitle, VCheckbox } from 'vuetify/components'
 import { useExpensesStore } from '@/stores/expensesStore'
@@ -425,9 +424,8 @@ const deleteExpensesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="startDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -442,9 +440,8 @@ const deleteExpensesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="endDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -604,9 +601,8 @@ const deleteExpensesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="startDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -621,9 +617,8 @@ const deleteExpensesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="endDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>

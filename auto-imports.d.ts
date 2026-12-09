@@ -8,6 +8,12 @@ declare global {
   const $api: typeof import('./src/utils/api')['$api']
   const COOKIE_MAX_AGE_1_YEAR: typeof import('./src/utils/constants')['COOKIE_MAX_AGE_1_YEAR']
   const EffectScope: typeof import('vue')['EffectScope']
+  const PHOTO_DATE_FROM_KEY: typeof import('./src/utils/photoDates')['PHOTO_DATE_FROM_KEY']
+  const PHOTO_DATE_TO_KEY: typeof import('./src/utils/photoDates')['PHOTO_DATE_TO_KEY']
+  const PHOTO_EVENT_KEY: typeof import('./src/utils/photoMetadata')['PHOTO_EVENT_KEY']
+  const PHOTO_NAME_KEY: typeof import('./src/utils/photoMetadata')['PHOTO_NAME_KEY']
+  const PHOTO_PERSON_KEY: typeof import('./src/utils/photoMetadata')['PHOTO_PERSON_KEY']
+  const PHOTO_PLACE_KEY: typeof import('./src/utils/photoMetadata')['PHOTO_PLACE_KEY']
   const TOTAL_METADATA_KEY: typeof import('./src/utils/maintenanceTotal')['TOTAL_METADATA_KEY']
   const UNKNOWN_TOTAL: typeof import('./src/utils/maintenanceTotal')['UNKNOWN_TOTAL']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
@@ -104,6 +110,8 @@ declare global {
   const mapStores: typeof import('pinia')['mapStores']
   const mapWritableState: typeof import('pinia')['mapWritableState']
   const markRaw: typeof import('vue')['markRaw']
+  const mergePhotoDatesIntoChunk: typeof import('./src/utils/photoDates')['mergePhotoDatesIntoChunk']
+  const mergePhotoStaticMetadata: typeof import('./src/utils/photoMetadata')['mergePhotoStaticMetadata']
   const mergeRight: typeof import('./src/utils/calcTable')['mergeRight']
   const nextTick: typeof import('vue')['nextTick']
   const normalizeMerges: typeof import('./src/utils/calcTable')['normalizeMerges']
@@ -134,6 +142,8 @@ declare global {
   const parseTotalInput: typeof import('./src/utils/maintenanceTotal')['parseTotalInput']
   const passwordValidator: typeof import('./src/@core/utils/validators')['passwordValidator']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
+  const photoDateLabel: typeof import('./src/utils/photoDates')['photoDateLabel']
+  const photoDisplayName: typeof import('./src/utils/photoMetadata')['photoDisplayName']
   const prefixWithPlus: typeof import('./src/@core/utils/formatters')['prefixWithPlus']
   const provide: typeof import('vue')['provide']
   const provideLocal: typeof import('@vueuse/core')['provideLocal']
@@ -177,6 +187,7 @@ declare global {
   const templateRef: typeof import('@vueuse/core')['templateRef']
   const throttledRef: typeof import('@vueuse/core')['throttledRef']
   const throttledWatch: typeof import('@vueuse/core')['throttledWatch']
+  const toIsoDate: typeof import('./src/utils/photoDates')['toIsoDate']
   const toRaw: typeof import('vue')['toRaw']
   const toReactive: typeof import('@vueuse/core')['toReactive']
   const toRef: typeof import('vue')['toRef']
@@ -409,6 +420,11 @@ declare module 'vue' {
     readonly $api: UnwrapRef<typeof import('./src/utils/api')['$api']>
     readonly COOKIE_MAX_AGE_1_YEAR: UnwrapRef<typeof import('./src/utils/constants')['COOKIE_MAX_AGE_1_YEAR']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
+    readonly PHOTO_DATE_FROM_KEY: UnwrapRef<typeof import('./src/utils/photoDates')['PHOTO_DATE_FROM_KEY']>
+    readonly PHOTO_DATE_TO_KEY: UnwrapRef<typeof import('./src/utils/photoDates')['PHOTO_DATE_TO_KEY']>
+    readonly PHOTO_NAME_KEY: UnwrapRef<typeof import('./src/utils/photoMetadata')['PHOTO_NAME_KEY']>
+    readonly PHOTO_PERSON_KEY: UnwrapRef<typeof import('./src/utils/photoMetadata')['PHOTO_PERSON_KEY']>
+    readonly PHOTO_PLACE_KEY: UnwrapRef<typeof import('./src/utils/photoMetadata')['PHOTO_PLACE_KEY']>
     readonly TOTAL_METADATA_KEY: UnwrapRef<typeof import('./src/utils/maintenanceTotal')['TOTAL_METADATA_KEY']>
     readonly UNKNOWN_TOTAL: UnwrapRef<typeof import('./src/utils/maintenanceTotal')['UNKNOWN_TOTAL']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
@@ -504,6 +520,8 @@ declare module 'vue' {
     readonly mapStores: UnwrapRef<typeof import('pinia')['mapStores']>
     readonly mapWritableState: UnwrapRef<typeof import('pinia')['mapWritableState']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
+    readonly mergePhotoDatesIntoChunk: UnwrapRef<typeof import('./src/utils/photoDates')['mergePhotoDatesIntoChunk']>
+    readonly mergePhotoStaticMetadata: UnwrapRef<typeof import('./src/utils/photoMetadata')['mergePhotoStaticMetadata']>
     readonly mergeRight: UnwrapRef<typeof import('./src/utils/calcTable')['mergeRight']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>
     readonly normalizeMerges: UnwrapRef<typeof import('./src/utils/calcTable')['normalizeMerges']>
@@ -534,6 +552,8 @@ declare module 'vue' {
     readonly parseTotalInput: UnwrapRef<typeof import('./src/utils/maintenanceTotal')['parseTotalInput']>
     readonly passwordValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
+    readonly photoDateLabel: UnwrapRef<typeof import('./src/utils/photoDates')['photoDateLabel']>
+    readonly photoDisplayName: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoDisplayName']>
     readonly prefixWithPlus: UnwrapRef<typeof import('./src/@core/utils/formatters')['prefixWithPlus']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly provideLocal: UnwrapRef<typeof import('@vueuse/core')['provideLocal']>
@@ -577,6 +597,7 @@ declare module 'vue' {
     readonly templateRef: UnwrapRef<typeof import('@vueuse/core')['templateRef']>
     readonly throttledRef: UnwrapRef<typeof import('@vueuse/core')['throttledRef']>
     readonly throttledWatch: UnwrapRef<typeof import('@vueuse/core')['throttledWatch']>
+    readonly toIsoDate: UnwrapRef<typeof import('./src/utils/photoDates')['toIsoDate']>
     readonly toRaw: UnwrapRef<typeof import('vue')['toRaw']>
     readonly toReactive: UnwrapRef<typeof import('@vueuse/core')['toReactive']>
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>

@@ -5,6 +5,8 @@ import type { MetadataRow } from '@/types/metadataRow'
 
 const rows = defineModel<MetadataRow[]>({ required: true })
 
+const NEW_OPTION = 'New'
+
 const metadataKeysStore = useMetadataKeysStore()
 const metadataValuesStore = useMetadataValuesStore()
 const metadataKeys = computed(() => metadataKeysStore.metadataKeys)
@@ -12,10 +14,12 @@ const metadataKeys = computed(() => metadataKeysStore.metadataKeys)
 const addKeyDialog = ref(false)
 const newKeyName = ref('')
 const addKeyTargetRow = ref<MetadataRow | null>(null)
+const keySearchByRowIndex = ref<Record<number, string>>({})
 
 const addValueDialog = ref(false)
 const newValueText = ref('')
 const addValueTargetRow = ref<MetadataRow | null>(null)
+const valueSearchBySlot = ref<Record<string, string>>({})
 
 function createEmptyRow(): MetadataRow {
   return {
@@ -50,8 +54,12 @@ function availableKeysForRow(row: MetadataRow) {
   return metadataKeys.value.filter(key => !used.has(key.name) || key.name === row.keyName)
 }
 
+function keyItemsForRow(row: MetadataRow) {
+  return [{ name: NEW_OPTION }, ...availableKeysForRow(row)]
+}
+
 function keyForName(name: string | null) {
-  if (!name)
+  if (!name || name === NEW_OPTION)
     return undefined
 
   return metadataKeys.value.find(key => key.name === name)
@@ -69,11 +77,51 @@ function optionValuesForRow(row: MetadataRow, editingIndex: number | null = null
   return options.filter(option => !selected.has(option.value))
 }
 
+function valueItemsForRow(row: MetadataRow, editingIndex: number | null = null) {
+  return [{ value: NEW_OPTION }, ...optionValuesForRow(row, editingIndex)]
+}
+
+function keyItemFilter(itemTitle: string, queryText: string) {
+  if (itemTitle === NEW_OPTION)
+    return true
+
+  return String(itemTitle).toLowerCase().includes(String(queryText ?? '').toLowerCase())
+}
+
+function valueItemFilter(itemTitle: string, queryText: string) {
+  if (itemTitle === NEW_OPTION)
+    return true
+
+  return String(itemTitle).toLowerCase().includes(String(queryText ?? '').toLowerCase())
+}
+
 function canAddValue(row: MetadataRow) {
-  return optionValuesForRow(row).length > 0
+  return !!row.keyName
+}
+
+function valueSearchSlotKey(rowIndex: number, slot: string) {
+  return `${rowIndex}:${slot}`
+}
+
+function valueSearchForSlot(rowIndex: number, slot: string) {
+  return valueSearchBySlot.value[valueSearchSlotKey(rowIndex, slot)] ?? ''
+}
+
+function setValueSearchForSlot(rowIndex: number, slot: string, value: string | null) {
+  valueSearchBySlot.value = {
+    ...valueSearchBySlot.value,
+    [valueSearchSlotKey(rowIndex, slot)]: value ?? '',
+  }
 }
 
 async function onKeySelected(row: MetadataRow) {
+  if (row.keyName === NEW_OPTION) {
+    row.keyName = null
+    openAddKeyDialog(row)
+
+    return
+  }
+
   row.values = []
   row.pendingValue = null
   row.confirmed = false
@@ -88,6 +136,13 @@ async function onKeySelected(row: MetadataRow) {
 function onValueSelected(row: MetadataRow) {
   if (!row.pendingValue)
     return
+
+  if (row.pendingValue === NEW_OPTION) {
+    row.pendingValue = null
+    openAddValueDialog(row)
+
+    return
+  }
 
   if (row.editingValueIndex != null) {
     const index = row.editingValueIndex
@@ -155,7 +210,7 @@ function deleteValue(row: MetadataRow, index: number) {
 }
 
 function startAddValue(row: MetadataRow) {
-  if (!canAddValue(row))
+  if (!row.keyName)
     return
 
   row.editingValueIndex = null
@@ -168,10 +223,25 @@ function cancelAddValue(row: MetadataRow) {
   row.pendingValue = null
 }
 
-function openAddKeyDialog(row: MetadataRow) {
+function keySearchForRow(rowIndex: number) {
+  return keySearchByRowIndex.value[rowIndex] ?? ''
+}
+
+function setKeySearchForRow(rowIndex: number, value: string | null) {
+  keySearchByRowIndex.value = {
+    ...keySearchByRowIndex.value,
+    [rowIndex]: value ?? '',
+  }
+}
+
+function openAddKeyDialog(row: MetadataRow, suggestedName = '') {
   addKeyTargetRow.value = row
-  newKeyName.value = ''
+  newKeyName.value = suggestedName.trim()
   addKeyDialog.value = true
+}
+
+function openCreateKeyFromSearch(row: MetadataRow, rowIndex: number) {
+  openAddKeyDialog(row, keySearchForRow(rowIndex))
 }
 
 async function saveNewKey() {
@@ -196,10 +266,14 @@ async function saveNewKey() {
   newKeyName.value = ''
 }
 
-function openAddValueDialog(row: MetadataRow) {
+function openAddValueDialog(row: MetadataRow, suggestedValue = '') {
   addValueTargetRow.value = row
-  newValueText.value = ''
+  newValueText.value = suggestedValue.trim()
   addValueDialog.value = true
+}
+
+function openCreateValueFromSearch(row: MetadataRow, rowIndex: number, slot: string) {
+  openAddValueDialog(row, valueSearchForSlot(rowIndex, slot))
 }
 
 async function saveNewValue() {
@@ -269,14 +343,34 @@ watch(
                 <VAutocomplete
                   v-if="row.editingValueIndex === valueIndex"
                   v-model="row.pendingValue"
-                  :items="optionValuesForRow(row, valueIndex)"
+                  :search="valueSearchForSlot(rowIndex, `edit-${valueIndex}`)"
+                  :items="valueItemsForRow(row, valueIndex)"
+                  :custom-filter="valueItemFilter"
                   item-title="value"
                   item-value="value"
                   placeholder="Select value..."
                   density="compact"
                   hide-details
+                  @update:search="setValueSearchForSlot(rowIndex, `edit-${valueIndex}`, $event)"
                   @update:model-value="onValueSelected(row)"
-                />
+                >
+                  <template #no-data>
+                    <div class="px-3 py-2">
+                      <div class="text-medium-emphasis text-caption mb-2">
+                        No data available
+                      </div>
+                      <VBtn
+                        size="small"
+                        variant="tonal"
+                        block
+                        @mousedown.prevent
+                        @click="openCreateValueFromSearch(row, rowIndex, `edit-${valueIndex}`)"
+                      >
+                        Create value{{ valueSearchForSlot(rowIndex, `edit-${valueIndex}`).trim() ? `: ${valueSearchForSlot(rowIndex, `edit-${valueIndex}`).trim()}` : '' }}
+                      </VBtn>
+                    </div>
+                  </template>
+                </VAutocomplete>
                 <span
                   v-else
                   class="text-body-2"
@@ -298,7 +392,7 @@ watch(
                   <VBtn
                     size="small"
                     variant="tonal"
-                    @click="openAddValueDialog(row)"
+                    @click="openCreateValueFromSearch(row, rowIndex, `edit-${valueIndex}`)"
                   >
                     New value
                   </VBtn>
@@ -345,14 +439,34 @@ watch(
               <td class="metadata-col-value">
                 <VAutocomplete
                   v-model="row.pendingValue"
-                  :items="optionValuesForRow(row)"
+                  :search="valueSearchForSlot(rowIndex, 'append')"
+                  :items="valueItemsForRow(row)"
+                  :custom-filter="valueItemFilter"
                   item-title="value"
                   item-value="value"
                   placeholder="Select value..."
                   density="compact"
                   hide-details
+                  @update:search="setValueSearchForSlot(rowIndex, 'append', $event)"
                   @update:model-value="onValueSelected(row)"
-                />
+                >
+                  <template #no-data>
+                    <div class="px-3 py-2">
+                      <div class="text-medium-emphasis text-caption mb-2">
+                        No data available
+                      </div>
+                      <VBtn
+                        size="small"
+                        variant="tonal"
+                        block
+                        @mousedown.prevent
+                        @click="openCreateValueFromSearch(row, rowIndex, 'append')"
+                      >
+                        Create value{{ valueSearchForSlot(rowIndex, 'append').trim() ? `: ${valueSearchForSlot(rowIndex, 'append').trim()}` : '' }}
+                      </VBtn>
+                    </div>
+                  </template>
+                </VAutocomplete>
               </td>
               <td class="metadata-col-action">
                 <VBtn
@@ -367,7 +481,7 @@ watch(
                 <VBtn
                   size="small"
                   variant="tonal"
-                  @click="openAddValueDialog(row)"
+                  @click="openCreateValueFromSearch(row, rowIndex, 'append')"
                 >
                   New value
                 </VBtn>
@@ -380,27 +494,67 @@ watch(
             <td class="metadata-col-key">
               <VAutocomplete
                 v-model="row.keyName"
-                :items="availableKeysForRow(row)"
+                :search="keySearchForRow(rowIndex)"
+                :items="keyItemsForRow(row)"
+                :custom-filter="keyItemFilter"
                 item-title="name"
                 item-value="name"
                 placeholder="Select key..."
                 density="compact"
                 hide-details
+                @update:search="setKeySearchForRow(rowIndex, $event)"
                 @update:model-value="onKeySelected(row)"
-              />
+              >
+                <template #no-data>
+                  <div class="px-3 py-2">
+                    <div class="text-medium-emphasis text-caption mb-2">
+                      No data available
+                    </div>
+                    <VBtn
+                      size="small"
+                      variant="tonal"
+                      block
+                      @mousedown.prevent
+                      @click="openCreateKeyFromSearch(row, rowIndex)"
+                    >
+                      Create key{{ keySearchForRow(rowIndex).trim() ? `: ${keySearchForRow(rowIndex).trim()}` : '' }}
+                    </VBtn>
+                  </div>
+                </template>
+              </VAutocomplete>
             </td>
             <td class="metadata-col-value">
               <VAutocomplete
                 v-if="row.keyName"
                 v-model="row.pendingValue"
-                :items="optionValuesForRow(row)"
+                :search="valueSearchForSlot(rowIndex, 'new')"
+                :items="valueItemsForRow(row)"
+                :custom-filter="valueItemFilter"
                 item-title="value"
                 item-value="value"
                 placeholder="Select value..."
                 density="compact"
                 hide-details
+                @update:search="setValueSearchForSlot(rowIndex, 'new', $event)"
                 @update:model-value="onValueSelected(row)"
-              />
+              >
+                <template #no-data>
+                  <div class="px-3 py-2">
+                    <div class="text-medium-emphasis text-caption mb-2">
+                      No data available
+                    </div>
+                    <VBtn
+                      size="small"
+                      variant="tonal"
+                      block
+                      @mousedown.prevent
+                      @click="openCreateValueFromSearch(row, rowIndex, 'new')"
+                    >
+                      Create value{{ valueSearchForSlot(rowIndex, 'new').trim() ? `: ${valueSearchForSlot(rowIndex, 'new').trim()}` : '' }}
+                    </VBtn>
+                  </div>
+                </template>
+              </VAutocomplete>
             </td>
             <td class="metadata-col-action">
               <VBtn
@@ -408,7 +562,7 @@ watch(
                 size="small"
                 variant="tonal"
                 block
-                @click="openAddKeyDialog(row)"
+                @click="openCreateKeyFromSearch(row, rowIndex)"
               >
                 Add key
               </VBtn>
@@ -418,7 +572,7 @@ watch(
                 v-if="row.keyName"
                 size="small"
                 variant="tonal"
-                @click="openAddValueDialog(row)"
+                @click="openCreateValueFromSearch(row, rowIndex, 'new')"
               >
                 New value
               </VBtn>

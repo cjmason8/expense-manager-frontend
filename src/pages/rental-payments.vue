@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { format } from 'date-fns'
-import DatePicker from 'primevue/datepicker'
 // eslint-disable-next-line no-restricted-imports
 import { VCardTitle } from 'vuetify/components'
 import { useRentalPaymentStore } from '@/stores/rentalpaymentsStore'
@@ -353,9 +352,8 @@ const nextYear = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="statementFromDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -370,9 +368,8 @@ const nextYear = () => {
             cols="6"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="statementToDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import DatePicker from 'primevue/datepicker'
 import { computed, ref, watch } from 'vue'
 import { useNotificationsStore } from '@/stores/notificationsStore'
 
@@ -329,10 +328,9 @@ const markRead = (item: Notification) => {
             md="3"
           >
             <label class="text-caption mb-0 d-inline-block">From</label>
-            <DatePicker
+            <AppDatePicker
               v-model="dateFrom"
               class="w-100 notifications-date-field"
-              date-format="dd-mm-yy"
               show-icon
               placeholder="From"
               size="small"
@@ -343,10 +341,9 @@ const markRead = (item: Notification) => {
             md="3"
           >
             <label class="text-caption mb-0 d-inline-block">To</label>
-            <DatePicker
+            <AppDatePicker
               v-model="dateTo"
               class="w-100 notifications-date-field"
-              date-format="dd-mm-yy"
               show-icon
               placeholder="To"
               size="small"

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ChartData } from 'chart.js'
 import { format } from 'date-fns'
-import DatePicker from 'primevue/datepicker'
 import { useTheme } from 'vuetify'
 import BarChart from '@core/libs/chartjs/components/BarChart'
 import { getLatestBarChartConfig } from '@core/libs/chartjs/chartjsConfig'
@@ -672,10 +671,9 @@ onMounted(async () => {
             md="4"
           >
             <label class="text-caption mb-1 d-inline-block">Start Date</label>
-            <DatePicker
+            <AppDatePicker
               v-model="startDate"
               class="w-100"
-              date-format="dd-mm-yy"
               show-icon
             />
           </VCol>
@@ -684,10 +682,9 @@ onMounted(async () => {
             md="4"
           >
             <label class="text-caption mb-1 d-inline-block">End Date</label>
-            <DatePicker
+            <AppDatePicker
               v-model="endDate"
               class="w-100"
-              date-format="dd-mm-yy"
               show-icon
             />
           </VCol>
@@ -865,9 +862,8 @@ onMounted(async () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="dueDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -987,9 +983,8 @@ onMounted(async () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="dueDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>

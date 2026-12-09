@@ -11,4 +11,9 @@ export default [
     to: { name: 'notes' },
     icon: { icon: 'ri-sticky-note-line' },
   },
+  {
+    title: 'Photos',
+    to: { name: 'photos' },
+    icon: { icon: 'ri-image-line' },
+  },
 ] as HorizontalNavItems

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { format } from 'date-fns'
-import DatePicker from 'primevue/datepicker'
 import { useRoute } from 'vue-router'
 // eslint-disable-next-line no-restricted-imports
 import { VCardTitle } from 'vuetify/components'
@@ -368,9 +367,8 @@ const deleteIncomesItemConfirm = () => {
           >
             Next
           </VBtn>
-          <DatePicker
+          <AppDatePicker
             v-model="selectedDate"
-            date-format="dd-mm-yy"
             @date-select="gotoWeek"
           />
         </div>
@@ -615,9 +613,8 @@ const deleteIncomesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="startDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -632,9 +629,8 @@ const deleteIncomesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="endDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -649,9 +645,8 @@ const deleteIncomesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="dueDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -814,9 +809,8 @@ const deleteIncomesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="startDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -831,9 +825,8 @@ const deleteIncomesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="endDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
@@ -848,9 +841,8 @@ const deleteIncomesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="dueDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>

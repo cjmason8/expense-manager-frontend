@@ -1,0 +1,479 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { usePhotosStore } from '@/stores/photosStore'
+import { mergePhotoStaticMetadata } from '@/utils/photoMetadata'
+
+interface PendingUpload {
+  file: File
+  relativePath: string
+}
+
+const router = useRouter()
+const photosStore = usePhotosStore()
+
+const pending = ref<PendingUpload[]>([])
+const metaDataChunk = ref('')
+const metadataKey = ref(0)
+const dragging = ref(false)
+const uploading = ref(false)
+const errorMessage = ref('')
+const successMessage = ref('')
+const folderFromDate = ref<Date | null>(null)
+const folderToDate = ref<Date | null>(null)
+const singlePhotoDate = ref<Date | null>(null)
+const place = ref('')
+const photoName = ref('')
+const people = ref<string[]>([])
+
+const fileInput = ref<HTMLInputElement | null>(null)
+const folderInput = ref<HTMLInputElement | null>(null)
+
+const pendingCount = computed(() => pending.value.length)
+const isFolderUpload = computed(() => pending.value.some(item => item.relativePath.includes('/')))
+const isSinglePhotoUpload = computed(() =>
+  pending.value.length === 1 && !pending.value[0].relativePath.includes('/'),
+)
+const showDateFields = computed(() => pendingCount.value > 0 && (isFolderUpload.value || isSinglePhotoUpload.value))
+
+const allowedExtensions = new Set(['jpg', 'jpeg', 'png', 'webp'])
+
+function extensionOf(name: string) {
+  const dot = name.lastIndexOf('.')
+  if (dot < 0)
+    return ''
+
+  return name.slice(dot + 1).toLowerCase()
+}
+
+function isAllowedImage(file: File) {
+  const type = (file.type || '').toLowerCase()
+  if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/png' || type === 'image/webp')
+    return true
+
+  return allowedExtensions.has(extensionOf(file.name))
+}
+
+function addFiles(files: PendingUpload[]) {
+  const accepted = files.filter(item => isAllowedImage(item.file))
+  const rejected = files.length - accepted.length
+  if (rejected > 0)
+    errorMessage.value = `${rejected} file(s) skipped. Only JPEG, PNG, and WebP are supported.`
+  else
+    errorMessage.value = ''
+
+  const existing = new Set(pending.value.map(item => `${item.relativePath}::${item.file.name}::${item.file.size}`))
+  for (const item of accepted) {
+    const key = `${item.relativePath}::${item.file.name}::${item.file.size}`
+    if (!existing.has(key))
+      pending.value.push(item)
+  }
+}
+
+function onFileInputChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? []).map(file => ({
+    file,
+    relativePath: file.name,
+  }))
+  addFiles(files)
+  input.value = ''
+}
+
+function onFolderInputChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? []).map(file => ({
+    file,
+    relativePath: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
+  }))
+  addFiles(files)
+  input.value = ''
+}
+
+async function readDirectoryEntries(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
+  const entries: FileSystemEntry[] = []
+  while (true) {
+    const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => {
+      reader.readEntries(resolve, reject)
+    })
+    if (!batch.length)
+      break
+    entries.push(...batch)
+  }
+
+  return entries
+}
+
+async function traverseEntry(entry: FileSystemEntry, parentPath: string): Promise<PendingUpload[]> {
+  if (entry.isFile) {
+    const fileEntry = entry as FileSystemFileEntry
+    const file = await new Promise<File>((resolve, reject) => {
+      fileEntry.file(resolve, reject)
+    })
+    const relativePath = parentPath ? `${parentPath}/${file.name}` : file.name
+
+    return [{ file, relativePath }]
+  }
+
+  if (entry.isDirectory) {
+    const directoryEntry = entry as FileSystemDirectoryEntry
+    const childPath = parentPath ? `${parentPath}/${directoryEntry.name}` : directoryEntry.name
+    const children = await readDirectoryEntries(directoryEntry.createReader())
+    const nested: PendingUpload[] = []
+    for (const child of children)
+      nested.push(...await traverseEntry(child, childPath))
+
+    return nested
+  }
+
+  return []
+}
+
+async function onDrop(event: DragEvent) {
+  event.preventDefault()
+  dragging.value = false
+  const items = event.dataTransfer?.items
+  if (!items?.length) {
+    const files = Array.from(event.dataTransfer?.files ?? []).map(file => ({
+      file,
+      relativePath: file.name,
+    }))
+    addFiles(files)
+
+    return
+  }
+
+  const collected: PendingUpload[] = []
+  for (const item of Array.from(items)) {
+    const entry = item.webkitGetAsEntry?.()
+    if (entry)
+      collected.push(...await traverseEntry(entry, ''))
+    else if (item.kind === 'file') {
+      const file = item.getAsFile()
+      if (file)
+        collected.push({ file, relativePath: file.name })
+    }
+  }
+  addFiles(collected)
+}
+
+function removePending(index: number) {
+  pending.value.splice(index, 1)
+  if (pending.value.length === 0)
+    clearStaticMetadata()
+}
+
+function clearStaticMetadata() {
+  folderFromDate.value = null
+  folderToDate.value = null
+  singlePhotoDate.value = null
+  place.value = ''
+  photoName.value = ''
+  people.value = []
+}
+
+function clearPending() {
+  pending.value = []
+  successMessage.value = ''
+  clearStaticMetadata()
+}
+
+function buildUploadMetaDataChunk() {
+  return mergePhotoStaticMetadata(metaDataChunk.value, {
+    place: place.value,
+    name: photoName.value,
+    people: people.value,
+    ...(isFolderUpload.value
+      ? {
+          dateFrom: folderFromDate.value,
+          dateTo: folderToDate.value,
+        }
+      : {}),
+    ...(isSinglePhotoUpload.value
+      ? {
+          singleDate: singlePhotoDate.value,
+        }
+      : {}),
+  })
+}
+
+async function upload() {
+  if (!pending.value.length) {
+    errorMessage.value = 'Add at least one photo or folder first.'
+
+    return
+  }
+
+  uploading.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const files = pending.value.map(item => item.file)
+    const relativePaths = pending.value.map(item => item.relativePath)
+    const chunk = buildUploadMetaDataChunk()
+    const uploaded = await photosStore.upload(files, relativePaths, chunk || undefined)
+    successMessage.value = `Uploaded ${uploaded.length} photo(s).`
+    pending.value = []
+    metaDataChunk.value = ''
+    clearStaticMetadata()
+    metadataKey.value += 1
+  }
+  catch (error) {
+    console.error('Photo upload failed:', error)
+    errorMessage.value = axiosErrorMessage(error) || 'Upload failed. Please try again.'
+  }
+  finally {
+    uploading.value = false
+  }
+}
+
+function axiosErrorMessage(error: unknown) {
+  if (error && typeof error === 'object' && 'response' in error) {
+    const response = (error as { response?: { data?: { errorName?: string } } }).response
+    return response?.data?.errorName
+  }
+
+  return ''
+}
+
+function goBack() {
+  router.push({ name: 'photos' })
+}
+</script>
+
+<template>
+  <div>
+    <VRow class="mb-4">
+      <VCol
+        cols="12"
+        class="d-flex align-center justify-space-between flex-wrap gap-3"
+      >
+        <h2 class="text-h5 mb-0">
+          Upload Photos
+        </h2>
+        <VBtn
+          variant="tonal"
+          prepend-icon="ri-arrow-left-line"
+          @click="goBack"
+        >
+          Back to Photos
+        </VBtn>
+      </VCol>
+    </VRow>
+
+    <VCard class="mb-4">
+      <VCardTitle>Drop photos or a folder</VCardTitle>
+      <VCardText>
+        <div
+          class="photo-dropzone"
+          :class="{ 'photo-dropzone--active': dragging }"
+          @dragenter.prevent="dragging = true"
+          @dragover.prevent="dragging = true"
+          @dragleave.prevent="dragging = false"
+          @drop="onDrop"
+        >
+          <div class="text-body-1 mb-2">
+            Drag and drop photos or a folder here
+          </div>
+          <div class="text-caption text-medium-emphasis mb-4">
+            JPEG, PNG, and WebP only
+          </div>
+          <div class="d-flex flex-wrap gap-2 justify-center">
+            <VBtn
+              color="primary"
+              @click="fileInput?.click()"
+            >
+              Choose Photos
+            </VBtn>
+            <VBtn
+              variant="tonal"
+              @click="folderInput?.click()"
+            >
+              Choose Folder
+            </VBtn>
+          </div>
+          <input
+            ref="fileInput"
+            class="d-none"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+            multiple
+            @change="onFileInputChange"
+          >
+          <input
+            ref="folderInput"
+            class="d-none"
+            type="file"
+            multiple
+            webkitdirectory
+            @change="onFolderInputChange"
+          >
+        </div>
+      </VCardText>
+    </VCard>
+
+    <VCard
+      v-if="showDateFields"
+      class="mb-4"
+    >
+      <VCardTitle>{{ isFolderUpload ? 'Folder dates' : 'Photo date' }}</VCardTitle>
+      <VCardText>
+        <p class="text-caption text-medium-emphasis mb-3">
+          <template v-if="isFolderUpload">
+            Stored as dateFrom / dateTo on the folder (inherited by photos inside). Fill both for a range (e.g. Apr–May 2003). From only = a single day.
+          </template>
+          <template v-else>
+            Stored as a single date on the photo (dateFrom and dateTo set to the same day).
+          </template>
+        </p>
+        <VRow v-if="isFolderUpload">
+          <VCol
+            cols="12"
+            md="4"
+          >
+            <label class="text-caption mb-1 d-inline-block">From</label>
+            <AppDatePicker
+              v-model="folderFromDate"
+              class="w-100"
+              show-icon
+            />
+          </VCol>
+          <VCol
+            cols="12"
+            md="4"
+          >
+            <label class="text-caption mb-1 d-inline-block">To</label>
+            <AppDatePicker
+              v-model="folderToDate"
+              class="w-100"
+              show-icon
+            />
+          </VCol>
+        </VRow>
+        <VRow v-else>
+          <VCol
+            cols="12"
+            md="4"
+          >
+            <label class="text-caption mb-1 d-inline-block">Date</label>
+            <AppDatePicker
+              v-model="singlePhotoDate"
+              class="w-100"
+              show-icon
+            />
+          </VCol>
+        </VRow>
+      </VCardText>
+    </VCard>
+
+    <template v-if="pendingCount > 0">
+      <VCard class="mb-4">
+        <VCardTitle>Place, name & people</VCardTitle>
+        <VCardText>
+          <p class="text-caption text-medium-emphasis mb-3">
+            Applied to uploaded folders (and inherited by photos inside), or directly to loose photos. Place and name are free text; people uses the existing person list.
+          </p>
+          <PhotoStaticMetadataFields
+            v-model:place="place"
+            v-model:name="photoName"
+            v-model:people="people"
+          />
+        </VCardText>
+      </VCard>
+
+      <VCard class="mb-4">
+        <VCardTitle>Other metadata (optional)</VCardTitle>
+        <VCardText>
+          <MetadataEditor
+            :key="`photo-upload-meta-${metadataKey}`"
+            v-model="metaDataChunk"
+          />
+        </VCardText>
+      </VCard>
+    </template>
+
+    <VAlert
+      v-if="errorMessage"
+      type="error"
+      class="mb-4"
+      variant="tonal"
+    >
+      {{ errorMessage }}
+    </VAlert>
+    <VAlert
+      v-if="successMessage"
+      type="success"
+      class="mb-4"
+      variant="tonal"
+    >
+      {{ successMessage }}
+    </VAlert>
+
+    <VCard>
+      <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
+        <span>Ready to upload ({{ pendingCount }})</span>
+        <div class="d-flex gap-2">
+          <VBtn
+            variant="tonal"
+            :disabled="!pendingCount || uploading"
+            @click="clearPending"
+          >
+            Clear
+          </VBtn>
+          <VBtn
+            color="primary"
+            :loading="uploading"
+            :disabled="!pendingCount"
+            @click="upload"
+          >
+            Upload
+          </VBtn>
+        </div>
+      </VCardTitle>
+      <VCardText>
+        <div
+          v-if="!pendingCount"
+          class="text-medium-emphasis"
+        >
+          No files selected yet.
+        </div>
+        <VList
+          v-else
+          density="compact"
+        >
+          <VListItem
+            v-for="(item, index) in pending"
+            :key="`${item.relativePath}-${index}`"
+            :title="item.relativePath"
+            :subtitle="`${Math.round(item.file.size / 1024)} KB`"
+          >
+            <template #append>
+              <VBtn
+                icon="ri-close-line"
+                variant="text"
+                size="small"
+                :disabled="uploading"
+                @click="removePending(index)"
+              />
+            </template>
+          </VListItem>
+        </VList>
+      </VCardText>
+    </VCard>
+  </div>
+</template>
+
+<style scoped>
+.photo-dropzone {
+  border: 2px dashed rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.photo-dropzone--active {
+  border-color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.06);
+}
+</style>

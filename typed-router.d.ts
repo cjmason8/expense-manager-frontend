@@ -27,6 +27,8 @@ declare module 'vue-router/auto-routes' {
     'metadata': RouteRecordInfo<'metadata', '/metadata', Record<never, never>, Record<never, never>>,
     'notes': RouteRecordInfo<'notes', '/notes', Record<never, never>, Record<never, never>>,
     'notifications': RouteRecordInfo<'notifications', '/notifications', Record<never, never>, Record<never, never>>,
+    'photos': RouteRecordInfo<'photos', '/photos', Record<never, never>, Record<never, never>>,
+    'photos-upload': RouteRecordInfo<'photos-upload', '/photos-upload', Record<never, never>, Record<never, never>>,
     'recipes': RouteRecordInfo<'recipes', '/recipes', Record<never, never>, Record<never, never>>,
     'recurring': RouteRecordInfo<'recurring', '/recurring', Record<never, never>, Record<never, never>>,
     'ref-data': RouteRecordInfo<'ref-data', '/ref-data', Record<never, never>, Record<never, never>>,

@@ -151,7 +151,9 @@ export default defineConfig({
       '/incomes': apiProxy(),
       '/donations': spaPageProxy(),
       '/entities': apiProxy(),
+      '/photos': spaPageProxy(),
       '/weather': apiProxy(),
     },
   },
 })
+

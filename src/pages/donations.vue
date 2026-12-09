@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { format } from 'date-fns'
-import DatePicker from 'primevue/datepicker'
 import { computed, ref } from 'vue'
 import { useDonationsStore } from '@/stores/donationsStore'
 import { useRefDataStore } from '@/stores/refDataStore'
@@ -250,10 +249,9 @@ const deleteItemConfirm = () => {
           md="3"
         >
           <label class="text-caption mb-0 d-inline-block">Due date from</label>
-          <DatePicker
+          <AppDatePicker
             v-model="dateFrom"
             class="w-100 donations-date-field"
-            date-format="dd-mm-yy"
             show-icon
             placeholder="Due date from"
             size="small"
@@ -264,10 +262,9 @@ const deleteItemConfirm = () => {
           md="3"
         >
           <label class="text-caption mb-0 d-inline-block">Due date to</label>
-          <DatePicker
+          <AppDatePicker
             v-model="dateTo"
             class="w-100 donations-date-field"
-            date-format="dd-mm-yy"
             show-icon
             placeholder="Due date to"
             size="small"
@@ -415,9 +412,8 @@ const deleteItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <DatePicker
+            <AppDatePicker
               v-model="selectedDate"
-              date-format="dd-mm-yy"
             />
           </VCol>
         </VRow>
