@@ -26,6 +26,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
   const upload = async (files: File[], relativePaths: string[], metaDataChunk?: string) => {
     const formData = new FormData()
+
     files.forEach(file => formData.append('files', file))
     relativePaths.forEach(path => formData.append('relativePaths', path))
     if (metaDataChunk)
@@ -70,6 +71,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
   const getPhotoBlob = async (id: string | number, fileName: string) => {
     const extension = fileName.split('.').pop()?.toLowerCase()
+
     const mediaType = extension === 'png'
       ? 'image/png'
       : extension === 'webp'

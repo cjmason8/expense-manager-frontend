@@ -424,9 +424,7 @@ const deleteExpensesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <AppDatePicker
-              v-model="startDate"
-            />
+            <AppDatePicker v-model="startDate" />
           </VCol>
         </VRow>
         <VRow v-if="recurring">
@@ -440,9 +438,7 @@ const deleteExpensesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <AppDatePicker
-              v-model="endDate"
-            />
+            <AppDatePicker v-model="endDate" />
           </VCol>
         </VRow>
         <VRow>
@@ -601,9 +597,7 @@ const deleteExpensesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <AppDatePicker
-              v-model="startDate"
-            />
+            <AppDatePicker v-model="startDate" />
           </VCol>
         </VRow>
         <VRow v-if="recurring">
@@ -617,9 +611,7 @@ const deleteExpensesItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <AppDatePicker
-              v-model="endDate"
-            />
+            <AppDatePicker v-model="endDate" />
           </VCol>
         </VRow>
         <VRow>

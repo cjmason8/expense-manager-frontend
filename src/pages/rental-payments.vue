@@ -352,9 +352,7 @@ const nextYear = () => {
             cols="12"
             sm="6"
           >
-            <AppDatePicker
-              v-model="statementFromDate"
-            />
+            <AppDatePicker v-model="statementFromDate" />
           </VCol>
         </VRow>
         <VRow>
@@ -368,9 +366,7 @@ const nextYear = () => {
             cols="6"
             sm="6"
           >
-            <AppDatePicker
-              v-model="statementToDate"
-            />
+            <AppDatePicker v-model="statementToDate" />
           </VCol>
         </VRow>
         <VRow>

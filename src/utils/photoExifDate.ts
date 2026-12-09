@@ -5,6 +5,7 @@
 export async function extractPhotoCaptureDate(file: File): Promise<Date | null> {
   try {
     const buffer = await file.arrayBuffer()
+
     return parseExifCaptureDate(new DataView(buffer))
   }
   catch {
@@ -59,9 +60,8 @@ function parseApp1Exif(view: DataView, start: number, length: number): Date | nu
     || view.getUint8(start + 2) !== 0x69
     || view.getUint8(start + 3) !== 0x66
     || view.getUint8(start + 4) !== 0x00
-    || view.getUint8(start + 5) !== 0x00) {
+    || view.getUint8(start + 5) !== 0x00)
     return null
-  }
 
   const tiffStart = start + 6
   const byteOrder = view.getUint16(tiffStart, false)

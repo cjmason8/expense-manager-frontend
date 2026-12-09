@@ -34,7 +34,7 @@ function onKeydown(event: KeyboardEvent) {
     v-bind="$attrs"
     date-format="dd/mm/yy"
     placeholder="dd/MM/yyyy"
-    :manual-input="true"
+    manual-input
     @keydown="onKeydown"
   />
 </template>

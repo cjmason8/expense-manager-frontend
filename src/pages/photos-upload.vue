@@ -32,9 +32,11 @@ const folderInput = ref<HTMLInputElement | null>(null)
 
 const pendingCount = computed(() => pending.value.length)
 const isFolderUpload = computed(() => pending.value.some(item => item.relativePath.includes('/')))
+
 const isSinglePhotoUpload = computed(() =>
   pending.value.length === 1 && !pending.value[0].relativePath.includes('/'),
 )
+
 const showDateFields = computed(() => pendingCount.value > 0 && (isFolderUpload.value || isSinglePhotoUpload.value))
 
 const allowedExtensions = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4'])
@@ -87,12 +89,14 @@ async function prepopulateDatesFromExif() {
     return
 
   dates.sort((a, b) => a.getTime() - b.getTime())
+
   const earliest = dates[0]
   const latest = dates[dates.length - 1]
 
   if (isSinglePhotoUpload.value) {
     if (!singlePhotoDate.value)
       singlePhotoDate.value = earliest
+
     return
   }
 
@@ -106,20 +110,24 @@ async function prepopulateDatesFromExif() {
 
 async function onFileInputChange(event: Event) {
   const input = event.target as HTMLInputElement
+
   const files = Array.from(input.files ?? []).map(file => ({
     file,
     relativePath: file.name,
   }))
+
   await addFiles(files)
   input.value = ''
 }
 
 async function onFolderInputChange(event: Event) {
   const input = event.target as HTMLInputElement
+
   const files = Array.from(input.files ?? []).map(file => ({
     file,
     relativePath: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
   }))
+
   await addFiles(files)
   input.value = ''
 }
@@ -130,6 +138,7 @@ async function readDirectoryEntries(reader: FileSystemDirectoryReader): Promise<
     const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => {
       reader.readEntries(resolve, reject)
     })
+
     if (!batch.length)
       break
     entries.push(...batch)
@@ -141,9 +150,11 @@ async function readDirectoryEntries(reader: FileSystemDirectoryReader): Promise<
 async function traverseEntry(entry: FileSystemEntry, parentPath: string): Promise<PendingUpload[]> {
   if (entry.isFile) {
     const fileEntry = entry as FileSystemFileEntry
+
     const file = await new Promise<File>((resolve, reject) => {
       fileEntry.file(resolve, reject)
     })
+
     const relativePath = parentPath ? `${parentPath}/${file.name}` : file.name
 
     return [{ file, relativePath }]
@@ -166,12 +177,14 @@ async function traverseEntry(entry: FileSystemEntry, parentPath: string): Promis
 async function onDrop(event: DragEvent) {
   event.preventDefault()
   dragging.value = false
+
   const items = event.dataTransfer?.items
   if (!items?.length) {
     const files = Array.from(event.dataTransfer?.files ?? []).map(file => ({
       file,
       relativePath: file.name,
     }))
+
     addFiles(files)
 
     return
@@ -180,12 +193,17 @@ async function onDrop(event: DragEvent) {
   const collected: PendingUpload[] = []
   for (const item of Array.from(items)) {
     const entry = item.webkitGetAsEntry?.()
-    if (entry)
-      collected.push(...await traverseEntry(entry, ''))
+    if (entry) {
+      const nested = await traverseEntry(entry, '')
+
+      collected.push(...nested)
+    }
     else if (item.kind === 'file') {
       const file = item.getAsFile()
-      if (file)
-        collected.push({ file, relativePath: file.name })
+      if (!file)
+        continue
+
+      collected.push({ file, relativePath: file.name })
     }
   }
   await addFiles(collected)
@@ -193,8 +211,10 @@ async function onDrop(event: DragEvent) {
 
 function removePending(index: number) {
   pending.value.splice(index, 1)
-  if (pending.value.length === 0)
-    clearStaticMetadata()
+  if (pending.value.length > 0)
+    return
+
+  clearStaticMetadata()
 }
 
 function clearStaticMetadata() {
@@ -213,22 +233,24 @@ function clearPending() {
 }
 
 function buildUploadMetaDataChunk() {
-  return mergePhotoStaticMetadata(metaDataChunk.value, {
+  const fields = {
     place: place.value,
     name: photoName.value,
     people: people.value,
-    ...(isFolderUpload.value
-      ? {
-          dateFrom: folderFromDate.value,
-          dateTo: folderToDate.value,
-        }
-      : {}),
-    ...(isSinglePhotoUpload.value
-      ? {
-          singleDate: singlePhotoDate.value,
-        }
-      : {}),
-  })
+    dateFrom: null as Date | null,
+    dateTo: null as Date | null,
+    singleDate: null as Date | null,
+  }
+
+  if (isFolderUpload.value) {
+    fields.dateFrom = folderFromDate.value
+    fields.dateTo = folderToDate.value
+  }
+  else if (isSinglePhotoUpload.value) {
+    fields.singleDate = singlePhotoDate.value
+  }
+
+  return mergePhotoStaticMetadata(metaDataChunk.value, fields)
 }
 
 async function upload() {
@@ -246,6 +268,7 @@ async function upload() {
     const relativePaths = pending.value.map(item => item.relativePath)
     const chunk = buildUploadMetaDataChunk()
     const uploaded = await photosStore.upload(files, relativePaths, chunk || undefined)
+
     successMessage.value = `Uploaded ${uploaded.length} photo(s).`
     pending.value = []
     metaDataChunk.value = ''
@@ -264,6 +287,7 @@ async function upload() {
 function axiosErrorMessage(error: unknown) {
   if (error && typeof error === 'object' && 'response' in error) {
     const response = (error as { response?: { data?: { errorName?: string } } }).response
+
     return response?.data?.errorName
   }
 

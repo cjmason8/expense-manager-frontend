@@ -59,7 +59,7 @@ export function photoDateLabel(metaDataChunk?: string | null): string {
 
 export function mergePhotoDatesIntoChunk(
   chunk: string | undefined,
-  dates: { dateFrom?: Date | null, dateTo?: Date | null, singleDate?: Date | null },
+  dates: { dateFrom?: Date | null; dateTo?: Date | null; singleDate?: Date | null },
 ): string {
   let base: Record<string, unknown> = {}
   if (chunk?.trim()) {
@@ -78,12 +78,14 @@ export function mergePhotoDatesIntoChunk(
 
   if (dates.singleDate) {
     const iso = toIsoDate(dates.singleDate)
+
     base[PHOTO_DATE_FROM_KEY] = iso
     base[PHOTO_DATE_TO_KEY] = iso
   }
   else if (dates.dateFrom && !dates.dateTo) {
     // Folder with only From filled = single-day date
     const iso = toIsoDate(dates.dateFrom)
+
     base[PHOTO_DATE_FROM_KEY] = iso
     base[PHOTO_DATE_TO_KEY] = iso
   }

@@ -20,6 +20,7 @@ const searchParams = ref<PhotoSearchParams>({
   startDateString: '',
   endDateString: '',
 })
+
 const extraMetaDataChunk = ref('')
 const searchFromDate = ref<Date | null>(null)
 const searchToDate = ref<Date | null>(null)
@@ -89,6 +90,7 @@ async function runSearch() {
   clearPhotoPreview()
   try {
     const results = await photosStore.search(searchParams.value)
+
     folders.value = results.folders ?? []
     photos.value = results.photos ?? []
     videos.value = results.videos ?? []
@@ -128,7 +130,7 @@ function goUpload() {
 
 function axiosErrorMessage(error: unknown, fallback: string) {
   if (error && typeof error === 'object' && 'response' in error) {
-    const response = (error as { response?: { data?: { errorName?: string, message?: string }, status?: number } }).response
+    const response = (error as { response?: { data?: { errorName?: string; message?: string }; status?: number } }).response
     const named = response?.data?.errorName || response?.data?.message
     if (named)
       return named
@@ -144,7 +146,9 @@ async function openFolder(folder: Document) {
   errorMessage.value = ''
   try {
     selectedFolder.value = folder
+
     const media = await photosStore.listFolderPhotos(folder)
+
     folderPhotos.value = media.photos ?? []
     folderVideos.value = media.videos ?? []
     view.value = 'folder'
@@ -165,7 +169,9 @@ async function openPhoto(photo: Document, returnTo: PhotosView) {
   try {
     selectedPhoto.value = photo
     photoReturnView.value = returnTo
+
     const blob = await photosStore.getPhotoBlob(photo.id, photo.fileName || 'photo.jpg')
+
     photoPreviewUrl.value = URL.createObjectURL(blob)
     view.value = 'photo'
   }
@@ -200,6 +206,7 @@ async function downloadPhoto() {
   downloading.value = true
   try {
     const link = document.createElement('a')
+
     link.href = photoPreviewUrl.value
     link.download = selectedPhoto.value.fileName
     link.click()

@@ -31,6 +31,7 @@ const scrollByPage = (direction: 'start' | 'end') => {
     return
 
   const delta = Math.max(160, Math.floor(el.clientWidth * 0.6))
+
   el.scrollBy({ left: direction === 'end' ? delta : -delta, behavior: 'smooth' })
 }
 

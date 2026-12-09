@@ -81,14 +81,7 @@ function valueItemsForRow(row: MetadataRow, editingIndex: number | null = null) 
   return [{ value: NEW_OPTION }, ...optionValuesForRow(row, editingIndex)]
 }
 
-function keyItemFilter(itemTitle: string, queryText: string) {
-  if (itemTitle === NEW_OPTION)
-    return true
-
-  return String(itemTitle).toLowerCase().includes(String(queryText ?? '').toLowerCase())
-}
-
-function valueItemFilter(itemTitle: string, queryText: string) {
+function itemFilter(itemTitle: string, queryText: string) {
   if (itemTitle === NEW_OPTION)
     return true
 
@@ -345,7 +338,7 @@ watch(
                   v-model="row.pendingValue"
                   :search="valueSearchForSlot(rowIndex, `edit-${valueIndex}`)"
                   :items="valueItemsForRow(row, valueIndex)"
-                  :custom-filter="valueItemFilter"
+                  :custom-filter="itemFilter"
                   item-title="value"
                   item-value="value"
                   placeholder="Select value..."
@@ -441,7 +434,7 @@ watch(
                   v-model="row.pendingValue"
                   :search="valueSearchForSlot(rowIndex, 'append')"
                   :items="valueItemsForRow(row)"
-                  :custom-filter="valueItemFilter"
+                  :custom-filter="itemFilter"
                   item-title="value"
                   item-value="value"
                   placeholder="Select value..."
@@ -496,7 +489,7 @@ watch(
                 v-model="row.keyName"
                 :search="keySearchForRow(rowIndex)"
                 :items="keyItemsForRow(row)"
-                :custom-filter="keyItemFilter"
+                :custom-filter="itemFilter"
                 item-title="name"
                 item-value="name"
                 placeholder="Select key..."
@@ -529,7 +522,7 @@ watch(
                 v-model="row.pendingValue"
                 :search="valueSearchForSlot(rowIndex, 'new')"
                 :items="valueItemsForRow(row)"
-                :custom-filter="valueItemFilter"
+                :custom-filter="itemFilter"
                 item-title="value"
                 item-value="value"
                 placeholder="Select value..."

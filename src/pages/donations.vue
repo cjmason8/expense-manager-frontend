@@ -412,9 +412,7 @@ const deleteItemConfirm = () => {
             cols="12"
             sm="6"
           >
-            <AppDatePicker
-              v-model="selectedDate"
-            />
+            <AppDatePicker v-model="selectedDate" />
           </VCol>
         </VRow>
         <VRow>

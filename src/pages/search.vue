@@ -862,9 +862,7 @@ onMounted(async () => {
             cols="12"
             sm="6"
           >
-            <AppDatePicker
-              v-model="dueDate"
-            />
+            <AppDatePicker v-model="dueDate" />
           </VCol>
         </VRow>
         <VRow>
@@ -983,9 +981,7 @@ onMounted(async () => {
             cols="12"
             sm="6"
           >
-            <AppDatePicker
-              v-model="dueDate"
-            />
+            <AppDatePicker v-model="dueDate" />
           </VCol>
         </VRow>
         <VRow>

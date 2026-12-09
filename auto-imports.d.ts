@@ -67,6 +67,8 @@ declare global {
   const emailValidator: typeof import('./src/@core/utils/validators')['emailValidator']
   const evaluateGrid: typeof import('./src/utils/calcTable')['evaluateGrid']
   const extendRef: typeof import('@vueuse/core')['extendRef']
+  const extensionOf: typeof import('./src/utils/photoMedia')['extensionOf']
+  const extractPhotoCaptureDate: typeof import('./src/utils/photoExifDate')['extractPhotoCaptureDate']
   const findMergeAt: typeof import('./src/utils/calcTable')['findMergeAt']
   const formatCellDisplay: typeof import('./src/utils/calcTable')['formatCellDisplay']
   const formatCents: typeof import('./src/utils/maintenanceTotal')['formatCents']
@@ -98,6 +100,7 @@ declare global {
   const isReadonly: typeof import('vue')['isReadonly']
   const isRef: typeof import('vue')['isRef']
   const isToday: typeof import('./src/@core/utils/helpers')['isToday']
+  const isVideoFileName: typeof import('./src/utils/photoMedia')['isVideoFileName']
   const kFormatter: typeof import('./src/@core/utils/formatters')['kFormatter']
   const lengthValidator: typeof import('./src/@core/utils/validators')['lengthValidator']
   const logicAnd: typeof import('@vueuse/math')['logicAnd']
@@ -110,6 +113,7 @@ declare global {
   const mapStores: typeof import('pinia')['mapStores']
   const mapWritableState: typeof import('pinia')['mapWritableState']
   const markRaw: typeof import('vue')['markRaw']
+  const mediaContentType: typeof import('./src/utils/photoMedia')['mediaContentType']
   const mergePhotoDatesIntoChunk: typeof import('./src/utils/photoDates')['mergePhotoDatesIntoChunk']
   const mergePhotoStaticMetadata: typeof import('./src/utils/photoMetadata')['mergePhotoStaticMetadata']
   const mergeRight: typeof import('./src/utils/calcTable')['mergeRight']
@@ -139,6 +143,8 @@ declare global {
   const parseCalcTable: typeof import('./src/utils/calcTable')['parseCalcTable']
   const parseCalcTables: typeof import('./src/utils/calcTable')['parseCalcTables']
   const parseDate: typeof import('./src/utils/dates')['parseDate']
+  const parseExifCaptureDate: typeof import('./src/utils/photoExifDate')['parseExifCaptureDate']
+  const parseExifDateString: typeof import('./src/utils/photoExifDate')['parseExifDateString']
   const parseTotalInput: typeof import('./src/utils/maintenanceTotal')['parseTotalInput']
   const passwordValidator: typeof import('./src/@core/utils/validators')['passwordValidator']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
@@ -477,6 +483,8 @@ declare module 'vue' {
     readonly emailValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['emailValidator']>
     readonly evaluateGrid: UnwrapRef<typeof import('./src/utils/calcTable')['evaluateGrid']>
     readonly extendRef: UnwrapRef<typeof import('@vueuse/core')['extendRef']>
+    readonly extensionOf: UnwrapRef<typeof import('./src/utils/photoMedia')['extensionOf']>
+    readonly extractPhotoCaptureDate: UnwrapRef<typeof import('./src/utils/photoExifDate')['extractPhotoCaptureDate']>
     readonly findMergeAt: UnwrapRef<typeof import('./src/utils/calcTable')['findMergeAt']>
     readonly formatCellDisplay: UnwrapRef<typeof import('./src/utils/calcTable')['formatCellDisplay']>
     readonly formatCents: UnwrapRef<typeof import('./src/utils/maintenanceTotal')['formatCents']>
@@ -508,6 +516,7 @@ declare module 'vue' {
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
     readonly isToday: UnwrapRef<typeof import('./src/@core/utils/helpers')['isToday']>
+    readonly isVideoFileName: UnwrapRef<typeof import('./src/utils/photoMedia')['isVideoFileName']>
     readonly kFormatter: UnwrapRef<typeof import('./src/@core/utils/formatters')['kFormatter']>
     readonly lengthValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['lengthValidator']>
     readonly logicAnd: UnwrapRef<typeof import('@vueuse/math')['logicAnd']>
@@ -520,6 +529,7 @@ declare module 'vue' {
     readonly mapStores: UnwrapRef<typeof import('pinia')['mapStores']>
     readonly mapWritableState: UnwrapRef<typeof import('pinia')['mapWritableState']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
+    readonly mediaContentType: UnwrapRef<typeof import('./src/utils/photoMedia')['mediaContentType']>
     readonly mergePhotoDatesIntoChunk: UnwrapRef<typeof import('./src/utils/photoDates')['mergePhotoDatesIntoChunk']>
     readonly mergePhotoStaticMetadata: UnwrapRef<typeof import('./src/utils/photoMetadata')['mergePhotoStaticMetadata']>
     readonly mergeRight: UnwrapRef<typeof import('./src/utils/calcTable')['mergeRight']>
@@ -549,6 +559,8 @@ declare module 'vue' {
     readonly parseCalcTable: UnwrapRef<typeof import('./src/utils/calcTable')['parseCalcTable']>
     readonly parseCalcTables: UnwrapRef<typeof import('./src/utils/calcTable')['parseCalcTables']>
     readonly parseDate: UnwrapRef<typeof import('./src/utils/dates')['parseDate']>
+    readonly parseExifCaptureDate: UnwrapRef<typeof import('./src/utils/photoExifDate')['parseExifCaptureDate']>
+    readonly parseExifDateString: UnwrapRef<typeof import('./src/utils/photoExifDate')['parseExifDateString']>
     readonly parseTotalInput: UnwrapRef<typeof import('./src/utils/maintenanceTotal')['parseTotalInput']>
     readonly passwordValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
