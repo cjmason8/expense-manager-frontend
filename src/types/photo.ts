@@ -10,4 +10,5 @@ export interface PhotoSearchParams {
 export interface PhotoSearchResults {
   folders: Document[]
   photos: Document[]
+  videos: Document[]
 }

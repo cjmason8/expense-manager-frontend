@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePhotosStore } from '@/stores/photosStore'
+import { extractPhotoCaptureDate } from '@/utils/photoExifDate'
 import { mergePhotoStaticMetadata } from '@/utils/photoMetadata'
 
 interface PendingUpload {
@@ -36,7 +37,7 @@ const isSinglePhotoUpload = computed(() =>
 )
 const showDateFields = computed(() => pendingCount.value > 0 && (isFolderUpload.value || isSinglePhotoUpload.value))
 
-const allowedExtensions = new Set(['jpg', 'jpeg', 'png', 'webp'])
+const allowedExtensions = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4'])
 
 function extensionOf(name: string) {
   const dot = name.lastIndexOf('.')
@@ -46,47 +47,80 @@ function extensionOf(name: string) {
   return name.slice(dot + 1).toLowerCase()
 }
 
-function isAllowedImage(file: File) {
+function isAllowedMedia(file: File) {
   const type = (file.type || '').toLowerCase()
-  if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/png' || type === 'image/webp')
+  if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/png' || type === 'image/webp' || type === 'video/mp4')
     return true
 
   return allowedExtensions.has(extensionOf(file.name))
 }
 
-function addFiles(files: PendingUpload[]) {
-  const accepted = files.filter(item => isAllowedImage(item.file))
+async function addFiles(files: PendingUpload[]) {
+  const accepted = files.filter(item => isAllowedMedia(item.file))
   const rejected = files.length - accepted.length
   if (rejected > 0)
-    errorMessage.value = `${rejected} file(s) skipped. Only JPEG, PNG, and WebP are supported.`
+    errorMessage.value = `${rejected} file(s) skipped. Only JPEG, PNG, WebP, and MP4 are supported.`
   else
     errorMessage.value = ''
 
   const existing = new Set(pending.value.map(item => `${item.relativePath}::${item.file.name}::${item.file.size}`))
+  let added = false
   for (const item of accepted) {
     const key = `${item.relativePath}::${item.file.name}::${item.file.size}`
-    if (!existing.has(key))
+    if (!existing.has(key)) {
       pending.value.push(item)
+      added = true
+    }
+  }
+  if (added)
+    await prepopulateDatesFromExif()
+}
+
+async function prepopulateDatesFromExif() {
+  const dates: Date[] = []
+  for (const item of pending.value) {
+    const captured = await extractPhotoCaptureDate(item.file)
+    if (captured)
+      dates.push(captured)
+  }
+  if (!dates.length)
+    return
+
+  dates.sort((a, b) => a.getTime() - b.getTime())
+  const earliest = dates[0]
+  const latest = dates[dates.length - 1]
+
+  if (isSinglePhotoUpload.value) {
+    if (!singlePhotoDate.value)
+      singlePhotoDate.value = earliest
+    return
+  }
+
+  if (isFolderUpload.value) {
+    if (!folderFromDate.value)
+      folderFromDate.value = earliest
+    if (!folderToDate.value)
+      folderToDate.value = latest
   }
 }
 
-function onFileInputChange(event: Event) {
+async function onFileInputChange(event: Event) {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files ?? []).map(file => ({
     file,
     relativePath: file.name,
   }))
-  addFiles(files)
+  await addFiles(files)
   input.value = ''
 }
 
-function onFolderInputChange(event: Event) {
+async function onFolderInputChange(event: Event) {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files ?? []).map(file => ({
     file,
     relativePath: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
   }))
-  addFiles(files)
+  await addFiles(files)
   input.value = ''
 }
 
@@ -154,7 +188,7 @@ async function onDrop(event: DragEvent) {
         collected.push({ file, relativePath: file.name })
     }
   }
-  addFiles(collected)
+  await addFiles(collected)
 }
 
 function removePending(index: number) {
@@ -262,7 +296,7 @@ function goBack() {
     </VRow>
 
     <VCard class="mb-4">
-      <VCardTitle>Drop photos or a folder</VCardTitle>
+      <VCardTitle>Drop photos, videos, or a folder</VCardTitle>
       <VCardText>
         <div
           class="photo-dropzone"
@@ -273,17 +307,17 @@ function goBack() {
           @drop="onDrop"
         >
           <div class="text-body-1 mb-2">
-            Drag and drop photos or a folder here
+            Drag and drop photos, videos, or a folder here
           </div>
           <div class="text-caption text-medium-emphasis mb-4">
-            JPEG, PNG, and WebP only
+            JPEG, PNG, WebP, and MP4
           </div>
           <div class="d-flex flex-wrap gap-2 justify-center">
             <VBtn
               color="primary"
               @click="fileInput?.click()"
             >
-              Choose Photos
+              Choose Files
             </VBtn>
             <VBtn
               variant="tonal"
@@ -296,7 +330,7 @@ function goBack() {
             ref="fileInput"
             class="d-none"
             type="file"
-            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+            accept="image/jpeg,image/png,image/webp,video/mp4,.jpg,.jpeg,.png,.webp,.mp4"
             multiple
             @change="onFileInputChange"
           >
@@ -320,10 +354,10 @@ function goBack() {
       <VCardText>
         <p class="text-caption text-medium-emphasis mb-3">
           <template v-if="isFolderUpload">
-            Stored as dateFrom / dateTo on the folder (inherited by photos inside). Fill both for a range (e.g. Apr–May 2003). From only = a single day.
+            Prefilled from photo EXIF when available (earliest → From, latest → To). Stored on the folder; each photo also keeps its own capture date. From only = a single day.
           </template>
           <template v-else>
-            Stored as a single date on the photo (dateFrom and dateTo set to the same day).
+            Prefilled from the photo’s EXIF capture date when available. Stored as dateFrom and dateTo on the photo.
           </template>
         </p>
         <VRow v-if="isFolderUpload">

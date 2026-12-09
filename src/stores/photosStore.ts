@@ -65,7 +65,7 @@ export const usePhotosStore = defineStore('photos', () => {
       headers: { Accept: 'application/json' },
     })
 
-    return response.data as Document[]
+    return response.data as PhotoSearchResults
   }
 
   const getPhotoBlob = async (id: string | number, fileName: string) => {
@@ -74,7 +74,9 @@ export const usePhotosStore = defineStore('photos', () => {
       ? 'image/png'
       : extension === 'webp'
         ? 'image/webp'
-        : 'image/jpeg'
+        : extension === 'mp4'
+          ? 'video/mp4'
+          : 'image/jpeg'
 
     const response = await axios.get(`/documents/get/${id}`, {
       responseType: 'arraybuffer',

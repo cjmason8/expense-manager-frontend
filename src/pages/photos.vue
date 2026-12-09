@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { format } from 'date-fns'
 import { useRouter } from 'vue-router'
 import type { Document } from '@/types/document'
 import type { PhotoSearchParams } from '@/types/photo'
 import { usePhotosStore } from '@/stores/photosStore'
 import { photoDateLabel } from '@/utils/photoDates'
+import { isVideoFileName } from '@/utils/photoMedia'
 import { mergePhotoStaticMetadata, photoDisplayName } from '@/utils/photoMetadata'
 
 type PhotosView = 'results' | 'folder' | 'photo'
@@ -28,6 +29,7 @@ const people = ref<string[]>([])
 const searchMetadataKey = ref(0)
 const folders = ref<Document[]>([])
 const photos = ref<Document[]>([])
+const videos = ref<Document[]>([])
 const loading = ref(false)
 const errorMessage = ref('')
 const showingRecentUploads = ref(true)
@@ -35,10 +37,12 @@ const showingRecentUploads = ref(true)
 const view = ref<PhotosView>('results')
 const selectedFolder = ref<Document | null>(null)
 const folderPhotos = ref<Document[]>([])
+const folderVideos = ref<Document[]>([])
 const selectedPhoto = ref<Document | null>(null)
 const photoPreviewUrl = ref('')
 const photoReturnView = ref<PhotosView>('results')
 const downloading = ref(false)
+const selectedIsVideo = computed(() => isVideoFileName(selectedPhoto.value?.fileName))
 
 function syncSearchParams() {
   searchParams.value.startDateString = searchFromDate.value
@@ -87,12 +91,14 @@ async function runSearch() {
     const results = await photosStore.search(searchParams.value)
     folders.value = results.folders ?? []
     photos.value = results.photos ?? []
+    videos.value = results.videos ?? []
   }
   catch (error) {
     console.error('Photo search failed:', error)
     errorMessage.value = 'Search failed. Please try again.'
     folders.value = []
     photos.value = []
+    videos.value = []
   }
   finally {
     loading.value = false
@@ -138,7 +144,9 @@ async function openFolder(folder: Document) {
   errorMessage.value = ''
   try {
     selectedFolder.value = folder
-    folderPhotos.value = await photosStore.listFolderPhotos(folder)
+    const media = await photosStore.listFolderPhotos(folder)
+    folderPhotos.value = media.photos ?? []
+    folderVideos.value = media.videos ?? []
     view.value = 'folder'
   }
   catch (error) {
@@ -163,7 +171,7 @@ async function openPhoto(photo: Document, returnTo: PhotosView) {
   }
   catch (error) {
     console.error('Failed to open photo:', error)
-    errorMessage.value = 'Could not open photo.'
+    errorMessage.value = isVideoFileName(photo.fileName) ? 'Could not open video.' : 'Could not open photo.'
   }
   finally {
     loading.value = false
@@ -173,6 +181,7 @@ async function openPhoto(photo: Document, returnTo: PhotosView) {
 function backToResults() {
   selectedFolder.value = null
   folderPhotos.value = []
+  folderVideos.value = []
   selectedPhoto.value = null
   clearPhotoPreview()
   view.value = 'results'
@@ -335,10 +344,10 @@ onBeforeUnmount(() => {
           {{ showingRecentUploads ? 'Loading…' : 'Searching…' }}
         </div>
         <div
-          v-else-if="folders.length === 0 && photos.length === 0"
+          v-else-if="folders.length === 0 && photos.length === 0 && videos.length === 0"
           class="text-medium-emphasis"
         >
-          {{ showingRecentUploads ? 'No uploads yet.' : 'No folders or photos matched.' }}
+          {{ showingRecentUploads ? 'No uploads yet.' : 'No folders, photos, or videos matched.' }}
         </div>
         <template v-else>
           <div
@@ -364,11 +373,11 @@ onBeforeUnmount(() => {
             </VList>
           </div>
 
-          <div v-if="photos.length">
-            <h3
-              v-if="!showingRecentUploads"
-              class="text-h6 mb-3"
-            >
+          <div
+            v-if="photos.length"
+            class="mb-6"
+          >
+            <h3 class="text-h6 mb-3">
               Photos
             </h3>
             <div class="photo-thumb-grid">
@@ -392,6 +401,35 @@ onBeforeUnmount(() => {
                   class="photo-thumb__date"
                 >
                   {{ photoDateLabel(photo.metaDataChunk) }}
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="videos.length">
+            <h3 class="text-h6 mb-3">
+              Videos
+            </h3>
+            <div class="photo-thumb-grid">
+              <button
+                v-for="video in videos"
+                :key="String(video.id)"
+                type="button"
+                class="photo-thumb"
+                :title="video.fileName"
+                @click="openPhoto(video, 'results')"
+              >
+                <div class="photo-thumb__video">
+                  <VIcon
+                    icon="ri-video-line"
+                    size="28"
+                  />
+                </div>
+                <div
+                  v-if="photoDateLabel(video.metaDataChunk)"
+                  class="photo-thumb__date"
+                >
+                  {{ photoDateLabel(video.metaDataChunk) }}
                 </div>
               </button>
             </div>
@@ -425,38 +463,74 @@ onBeforeUnmount(() => {
           Loading…
         </div>
         <div
-          v-else-if="folderPhotos.length === 0"
+          v-else-if="folderPhotos.length === 0 && folderVideos.length === 0"
           class="text-medium-emphasis"
         >
-          No photos in this folder.
+          No photos or videos in this folder.
         </div>
-        <div
-          v-else
-          class="photo-thumb-grid"
-        >
-          <button
-            v-for="photo in folderPhotos"
-            :key="String(photo.id)"
-            type="button"
-            class="photo-thumb"
-            @click="openPhoto(photo, 'folder')"
+        <template v-else>
+          <div
+            v-if="folderPhotos.length"
+            class="mb-6"
           >
-            <VImg
-              :src="photosStore.thumbnailUrl(photo.id)"
-              :alt="photo.fileName"
-              :title="photo.fileName"
-              aspect-ratio="1"
-              cover
-              class="photo-thumb__image"
-            />
-            <div
-              v-if="photoDateLabel(photo.metaDataChunk)"
-              class="photo-thumb__date"
-            >
-              {{ photoDateLabel(photo.metaDataChunk) }}
+            <h3 class="text-h6 mb-3">
+              Photos
+            </h3>
+            <div class="photo-thumb-grid">
+              <button
+                v-for="photo in folderPhotos"
+                :key="String(photo.id)"
+                type="button"
+                class="photo-thumb"
+                @click="openPhoto(photo, 'folder')"
+              >
+                <VImg
+                  :src="photosStore.thumbnailUrl(photo.id)"
+                  :alt="photo.fileName"
+                  :title="photo.fileName"
+                  aspect-ratio="1"
+                  cover
+                  class="photo-thumb__image"
+                />
+                <div
+                  v-if="photoDateLabel(photo.metaDataChunk)"
+                  class="photo-thumb__date"
+                >
+                  {{ photoDateLabel(photo.metaDataChunk) }}
+                </div>
+              </button>
             </div>
-          </button>
-        </div>
+          </div>
+
+          <div v-if="folderVideos.length">
+            <h3 class="text-h6 mb-3">
+              Videos
+            </h3>
+            <div class="photo-thumb-grid">
+              <button
+                v-for="video in folderVideos"
+                :key="String(video.id)"
+                type="button"
+                class="photo-thumb"
+                :title="video.fileName"
+                @click="openPhoto(video, 'folder')"
+              >
+                <div class="photo-thumb__video">
+                  <VIcon
+                    icon="ri-video-line"
+                    size="28"
+                  />
+                </div>
+                <div
+                  v-if="photoDateLabel(video.metaDataChunk)"
+                  class="photo-thumb__date"
+                >
+                  {{ photoDateLabel(video.metaDataChunk) }}
+                </div>
+              </button>
+            </div>
+          </div>
+        </template>
       </VCardText>
     </VCard>
 
@@ -498,8 +572,15 @@ onBeforeUnmount(() => {
           v-else
           class="photo-preview"
         >
+          <video
+            v-if="photoPreviewUrl && selectedIsVideo"
+            :src="photoPreviewUrl"
+            class="photo-preview__video"
+            controls
+            playsinline
+          />
           <img
-            v-if="photoPreviewUrl"
+            v-else-if="photoPreviewUrl"
             :src="photoPreviewUrl"
             :alt="selectedPhoto?.fileName || 'Photo'"
             class="photo-preview__image"
@@ -536,6 +617,17 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
+.photo-thumb__video {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  color: rgb(var(--v-theme-on-surface));
+}
+
 .photo-thumb__date {
   margin-top: 2px;
   font-size: 0.65rem;
@@ -552,10 +644,16 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
-.photo-preview__image {
+.photo-preview__image,
+.photo-preview__video {
   max-width: 100%;
   max-height: min(70vh, 900px);
   object-fit: contain;
   border-radius: 4px;
+}
+
+.photo-preview__video {
+  width: 100%;
+  background: #000;
 }
 </style>
