@@ -24,7 +24,44 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as PhotoSearchResults
   }
 
-  const upload = async (
+  /** Keep each multipart request small enough for prod nginx / gateway limits. */
+  const UPLOAD_BATCH_MAX_FILES = 8
+  const UPLOAD_BATCH_MAX_BYTES = 40 * 1024 * 1024
+  const UPLOAD_TIMEOUT_MS = 10 * 60 * 1000
+
+  const buildUploadBatches = (files: File[], relativePaths: string[]) => {
+    const batches: { files: File[]; relativePaths: string[] }[] = []
+    let batchFiles: File[] = []
+    let batchPaths: string[] = []
+    let batchBytes = 0
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i]
+      const path = relativePaths[i] ?? file.name
+      const nextBytes = batchBytes + (file.size || 0)
+
+      const wouldExceed = batchFiles.length > 0
+        && (batchFiles.length >= UPLOAD_BATCH_MAX_FILES || nextBytes > UPLOAD_BATCH_MAX_BYTES)
+
+      if (wouldExceed) {
+        batches.push({ files: batchFiles, relativePaths: batchPaths })
+        batchFiles = []
+        batchPaths = []
+        batchBytes = 0
+      }
+
+      batchFiles.push(file)
+      batchPaths.push(path)
+      batchBytes += file.size || 0
+    }
+
+    if (batchFiles.length)
+      batches.push({ files: batchFiles, relativePaths: batchPaths })
+
+    return batches
+  }
+
+  const uploadBatch = async (
     files: File[],
     relativePaths: string[],
     metaDataChunk?: string,
@@ -41,9 +78,33 @@ export const usePhotosStore = defineStore('photos', () => {
 
     const response = await axios.post('/photos/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: UPLOAD_TIMEOUT_MS,
     })
 
     return response.data as Document[]
+  }
+
+  const upload = async (
+    files: File[],
+    relativePaths: string[],
+    metaDataChunk?: string,
+    applyFolderFromToPhotos = false,
+  ) => {
+    const batches = buildUploadBatches(files, relativePaths)
+    const uploaded: Document[] = []
+
+    for (const batch of batches) {
+      const batchResult = await uploadBatch(
+        batch.files,
+        batch.relativePaths,
+        metaDataChunk,
+        applyFolderFromToPhotos,
+      )
+
+      uploaded.push(...batchResult)
+    }
+
+    return uploaded
   }
 
   const createDirectory = async (directory: Document) => {

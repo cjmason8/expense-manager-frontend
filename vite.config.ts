@@ -18,11 +18,13 @@ const API_TARGET = 'http://localhost:8083'
  * Routes that are both SPA pages and API paths (e.g. GET /search = page, POST /search = API).
  * Browser navigation (Accept: text/html) serves index.html; API calls are proxied.
  */
-function spaPageProxy(): ProxyOptions {
+function spaPageProxy(timeoutMs = 120_000): ProxyOptions {
   return {
     target: API_TARGET,
     changeOrigin: true,
     secure: false,
+    timeout: timeoutMs,
+    proxyTimeout: timeoutMs,
     bypass(req) {
       const method = req.method ?? 'GET'
       if (method !== 'GET' && method !== 'HEAD')
@@ -34,11 +36,13 @@ function spaPageProxy(): ProxyOptions {
   }
 }
 
-function apiProxy(): ProxyOptions {
+function apiProxy(timeoutMs = 120_000): ProxyOptions {
   return {
     target: API_TARGET,
     changeOrigin: true,
     secure: false,
+    timeout: timeoutMs,
+    proxyTimeout: timeoutMs,
   }
 }
 
@@ -151,7 +155,8 @@ export default defineConfig({
       '/incomes': apiProxy(),
       '/donations': spaPageProxy(),
       '/entities': apiProxy(),
-      '/photos': spaPageProxy(),
+      // Photo/video folder uploads can be large and slow (S3 per file).
+      '/photos': spaPageProxy(600_000),
       '/weather': apiProxy(),
     },
   },
