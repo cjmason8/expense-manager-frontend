@@ -217,7 +217,8 @@ const hideTitleAndIcon = configStore.isVerticalNavMini(isNavHovered)
   }
 
   .nav-items {
-    block-size: 100%;
+    flex: 1 1 auto;
+    min-block-size: 0;
 
     // ℹ️ We no loner needs this overflow styles as perfect scrollbar applies it
     // overflow-x: hidden;

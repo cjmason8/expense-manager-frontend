@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { usePhotosStore } from '@/stores/photosStore'
-import type { PhotoUploadProgress } from '@/stores/photosStore'
 import { toIsoDate } from '@/utils/photoDates'
 import { extractPhotoCaptureDate } from '@/utils/photoExifDate'
 import { mergePhotoStaticMetadata } from '@/utils/photoMetadata'
@@ -15,14 +15,18 @@ interface PendingUpload {
 const router = useRouter()
 const photosStore = usePhotosStore()
 
+const {
+  isUploading,
+  uploadProgress,
+  uploadStatus,
+  uploadMessage,
+} = storeToRefs(photosStore)
+
 const pending = ref<PendingUpload[]>([])
 const metaDataChunk = ref('')
 const metadataKey = ref(0)
 const dragging = ref(false)
-const uploading = ref(false)
-const uploadProgress = ref<PhotoUploadProgress | null>(null)
 const errorMessage = ref('')
-const successMessage = ref('')
 
 const uploadProgressLabel = computed(() => {
   const progress = uploadProgress.value
@@ -286,7 +290,6 @@ function clearStaticMetadata() {
 
 function clearPending() {
   pending.value = []
-  successMessage.value = ''
   clearStaticMetadata()
 }
 
@@ -312,96 +315,42 @@ function buildUploadMetaDataChunk() {
 }
 
 async function upload() {
+  if (isUploading.value) {
+    errorMessage.value = 'An upload is already in progress. You can leave this page and come back to check progress.'
+
+    return
+  }
+
   if (!pending.value.length) {
     errorMessage.value = 'Add at least one photo or folder first.'
 
     return
   }
 
-  uploading.value = true
-  uploadProgress.value = {
-    percent: 0,
-    loadedBytes: 0,
-    totalBytes: pending.value.reduce((sum, item) => sum + (item.file.size || 0), 0) || 1,
-    batchIndex: 1,
-    batchCount: 1,
-    phase: 'uploading',
-  }
-  errorMessage.value = ''
-  successMessage.value = ''
-  try {
-    const files = pending.value.map(item => item.file)
-    const relativePaths = pending.value.map(item => item.relativePath)
-    const chunk = buildUploadMetaDataChunk()
+  const files = pending.value.map(item => item.file)
+  const relativePaths = pending.value.map(item => item.relativePath)
+  const chunk = buildUploadMetaDataChunk()
+  const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
 
-    const uploaded = await photosStore.upload(
+  // Clear the form immediately so navigating away is safe; progress lives in the store.
+  pending.value = []
+  metaDataChunk.value = ''
+  clearStaticMetadata()
+  metadataKey.value += 1
+  errorMessage.value = ''
+  photosStore.clearUploadFeedback()
+
+  try {
+    await photosStore.startUpload(
       files,
       relativePaths,
       chunk || undefined,
-      shouldApplyFolderFromToPhotos(),
-      progress => {
-        uploadProgress.value = progress
-      },
+      applyFolderFromToPhotos,
     )
-
-    successMessage.value = `Uploaded ${uploaded.length} photo(s).`
-    pending.value = []
-    metaDataChunk.value = ''
-    clearStaticMetadata()
-    metadataKey.value += 1
   }
-  catch (error) {
-    console.error('Photo upload failed:', error)
-    errorMessage.value = axiosErrorMessage(error) || 'Upload failed. Please try again.'
+  catch {
+    // Error message is kept on the store for when the user returns to this page.
   }
-  finally {
-    uploading.value = false
-    uploadProgress.value = null
-  }
-}
-
-function axiosErrorMessage(error: unknown) {
-  if (!error || typeof error !== 'object')
-    return ''
-
-  if ('code' in error && (error as { code?: string }).code === 'ECONNABORTED')
-    return 'Upload timed out. Try a smaller folder, or upload again.'
-
-  if (!('response' in error)) {
-    if ('message' in error && typeof (error as { message?: unknown }).message === 'string')
-      return (error as { message: string }).message
-
-    return 'Network error during upload. The request may have been blocked before reaching the server.'
-  }
-
-  const response = (error as {
-    response?: {
-      status?: number
-      data?: { errorName?: string; errorMessage?: string; message?: string } | string
-    }
-  }).response
-
-  if (response?.status === 413)
-    return 'Upload too large for the server. Try fewer photos at once.'
-
-  if (response?.status === 504 || response?.status === 502)
-    return 'Upload gateway timed out. Try fewer photos at once.'
-
-  const data = response?.data
-  if (typeof data === 'string' && data.trim()) {
-    if (data.toLowerCase().includes('request entity too large'))
-      return 'Upload too large for the server. Try fewer photos at once.'
-
-    return data.slice(0, 200)
-  }
-
-  if (data && typeof data === 'object')
-    return data.errorName || data.message || data.errorMessage || ''
-
-  if (response?.status)
-    return `Upload failed (HTTP ${response.status}).`
-
-  return ''
 }
 
 function goBack() {
@@ -569,20 +518,35 @@ function goBack() {
       {{ errorMessage }}
     </VAlert>
     <VAlert
-      v-if="successMessage"
+      v-if="uploadStatus === 'error' && uploadMessage"
+      type="error"
+      class="mb-4"
+      variant="tonal"
+      closable
+      @click:close="photosStore.clearUploadFeedback()"
+    >
+      {{ uploadMessage }}
+    </VAlert>
+    <VAlert
+      v-if="uploadStatus === 'success' && uploadMessage"
       type="success"
       class="mb-4"
       variant="tonal"
+      closable
+      @click:close="photosStore.clearUploadFeedback()"
     >
-      {{ successMessage }}
+      {{ uploadMessage }}
     </VAlert>
 
     <VCard
-      v-if="uploading && uploadProgress"
+      v-if="isUploading && uploadProgress"
       class="mb-4"
     >
       <VCardTitle>{{ uploadProgressLabel }}</VCardTitle>
       <VCardText>
+        <p class="text-caption text-medium-emphasis mb-3">
+          You can leave this page — the upload keeps running. Come back here anytime to check progress.
+        </p>
         <VProgressLinear
           :model-value="uploadProgress.percent"
           color="primary"
@@ -604,15 +568,15 @@ function goBack() {
         <div class="d-flex gap-2">
           <VBtn
             variant="tonal"
-            :disabled="!pendingCount || uploading"
+            :disabled="!pendingCount || isUploading"
             @click="clearPending"
           >
             Clear
           </VBtn>
           <VBtn
             color="primary"
-            :loading="uploading"
-            :disabled="!pendingCount || uploading"
+            :loading="isUploading"
+            :disabled="!pendingCount || isUploading"
             @click="upload"
           >
             Upload
@@ -624,7 +588,7 @@ function goBack() {
           v-if="!pendingCount"
           class="text-medium-emphasis"
         >
-          No files selected yet.
+          {{ isUploading ? 'Upload in progress…' : 'No files selected yet.' }}
         </div>
         <VList
           v-else
@@ -641,7 +605,7 @@ function goBack() {
                 icon="ri-close-line"
                 variant="text"
                 size="small"
-                :disabled="uploading"
+                :disabled="isUploading"
                 @click="removePending(index)"
               />
             </template>

@@ -1,7 +1,9 @@
 import axios from 'axios'
+import { computed, ref } from 'vue'
 
 import type { Document } from '@/types/document'
 import type { PhotoSearchParams, PhotoSearchResults } from '@/types/photo'
+import { photoUploadErrorMessage } from '@/utils/photoUploadError'
 
 const jsonHeaders = {
   'Content-Type': 'application/json',
@@ -17,7 +19,25 @@ export interface PhotoUploadProgress {
   phase: 'uploading' | 'processing'
 }
 
+export type PhotoUploadStatus = 'idle' | 'uploading' | 'success' | 'error'
+
 export const usePhotosStore = defineStore('photos', () => {
+  const uploadStatus = ref<PhotoUploadStatus>('idle')
+  const uploadProgress = ref<PhotoUploadProgress | null>(null)
+  const uploadMessage = ref('')
+  const uploadFileCount = ref(0)
+  const isUploading = computed(() => uploadStatus.value === 'uploading')
+
+  const clearUploadFeedback = () => {
+    if (uploadStatus.value === 'uploading')
+      return
+
+    uploadStatus.value = 'idle'
+    uploadProgress.value = null
+    uploadMessage.value = ''
+    uploadFileCount.value = 0
+  }
+
   const search = async (params: PhotoSearchParams) => {
     const response = await axios.post(
       '/photos/search',
@@ -104,7 +124,7 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as Document[]
   }
 
-  const upload = async (
+  const runUpload = async (
     files: File[],
     relativePaths: string[],
     metaDataChunk?: string,
@@ -181,6 +201,60 @@ export const usePhotosStore = defineStore('photos', () => {
     return uploaded
   }
 
+  /**
+   * Starts an upload owned by the store so progress survives leaving the Upload page.
+   * Only one upload can run at a time.
+   */
+  const startUpload = async (
+    files: File[],
+    relativePaths: string[],
+    metaDataChunk?: string,
+    applyFolderFromToPhotos = false,
+  ) => {
+    if (uploadStatus.value === 'uploading')
+      throw new Error('An upload is already in progress.')
+
+    if (!files.length)
+      throw new Error('Add at least one photo or folder first.')
+
+    uploadStatus.value = 'uploading'
+    uploadFileCount.value = files.length
+    uploadMessage.value = ''
+    uploadProgress.value = {
+      percent: 0,
+      loadedBytes: 0,
+      totalBytes: files.reduce((sum, file) => sum + (file.size || 0), 0) || 1,
+      batchIndex: 1,
+      batchCount: 1,
+      phase: 'uploading',
+    }
+
+    try {
+      const uploaded = await runUpload(
+        files,
+        relativePaths,
+        metaDataChunk,
+        applyFolderFromToPhotos,
+        progress => {
+          uploadProgress.value = progress
+        },
+      )
+
+      uploadStatus.value = 'success'
+      uploadProgress.value = null
+      uploadMessage.value = `Uploaded ${uploaded.length} photo(s).`
+
+      return uploaded
+    }
+    catch (error) {
+      console.error('Photo upload failed:', error)
+      uploadStatus.value = 'error'
+      uploadProgress.value = null
+      uploadMessage.value = photoUploadErrorMessage(error)
+      throw error
+    }
+  }
+
   const createDirectory = async (directory: Document) => {
     const response = await axios.post(
       '/photos/directories',
@@ -254,8 +328,14 @@ export const usePhotosStore = defineStore('photos', () => {
   }
 
   return {
+    uploadStatus,
+    uploadProgress,
+    uploadMessage,
+    uploadFileCount,
+    isUploading,
+    clearUploadFeedback,
     search,
-    upload,
+    startUpload,
     createDirectory,
     listFolderPhotos,
     updateFolder,

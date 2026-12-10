@@ -9,6 +9,7 @@ import EntityTopNav from '@/layouts/components/EntityTopNav.vue'
 import NavBarDateWeather from '@/layouts/components/NavBarDateWeather.vue'
 import NavBarNotifications from '@/layouts/components/NavBarNotifications.vue'
 import NavbarThemeSwitcher from '@/layouts/components/NavbarThemeSwitcher.vue'
+import PhotoUploadNavProgress from '@/layouts/components/PhotoUploadNavProgress.vue'
 import UserProfile from '@/layouts/components/UserProfile.vue'
 import NavBarI18n from '@core/components/I18n.vue'
 
@@ -69,6 +70,10 @@ const visibleNavItems = computed(() => {
         />
         <UserProfile class="me-1" />
       </div>
+    </template>
+
+    <template #after-vertical-nav-items>
+      <PhotoUploadNavProgress />
     </template>
 
     <template #entity-nav>
