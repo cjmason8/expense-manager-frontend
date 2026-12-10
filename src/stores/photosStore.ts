@@ -363,6 +363,14 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as Document
   }
 
+  const deleteFolder = async (folderId: string | number) => {
+    await axios.delete(`/photos/folders/${folderId}`, { headers: jsonHeaders })
+  }
+
+  const deletePhoto = async (photoId: string | number) => {
+    await axios.delete(`/photos/${photoId}`, { headers: jsonHeaders })
+  }
+
   const getPhotoBlob = async (id: string | number, fileName: string) => {
     const extension = fileName.split('.').pop()?.toLowerCase()
 
@@ -394,6 +402,8 @@ export const usePhotosStore = defineStore('photos', () => {
     createDirectory,
     listFolderPhotos,
     updateFolder,
+    deleteFolder,
+    deletePhoto,
     getPhotoBlob,
     getThumbnailObjectUrl,
   }

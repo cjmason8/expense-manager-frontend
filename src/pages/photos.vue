@@ -61,6 +61,8 @@ const editToDate = ref<Date | null>(null)
 const editExtraMetaDataChunk = ref('')
 const editApplyFromToPhotos = ref(false)
 const editDateBaseline = ref<{ from: string; to: string } | null>(null)
+const deletingFolder = ref(false)
+const deletingPhoto = ref(false)
 
 const editDatesChanged = computed(() => {
   if (!editDateBaseline.value)
@@ -299,6 +301,79 @@ async function saveEditFolder() {
   }
   finally {
     editFolderSaving.value = false
+  }
+}
+
+async function deleteSelectedFolder() {
+  if (!selectedFolder.value?.id || deletingFolder.value)
+    return
+
+  const label = photoDisplayName(selectedFolder.value.fileName, selectedFolder.value.metaDataChunk)
+    || selectedFolder.value.fileName
+    || 'this folder'
+  const confirmed = confirm(
+    `Are you sure you want to delete folder "${label}"? This will also delete all photos and videos in this folder.`,
+  )
+
+  if (!confirmed)
+    return
+
+  deletingFolder.value = true
+  errorMessage.value = ''
+  try {
+    const folderId = selectedFolder.value.id
+
+    await photosStore.deleteFolder(folderId)
+
+    folders.value = folders.value.filter(item => String(item.id) !== String(folderId))
+    backToResults()
+  }
+  catch (error) {
+    console.error('Failed to delete folder:', error)
+    errorMessage.value = axiosErrorMessage(error, 'Could not delete folder.')
+  }
+  finally {
+    deletingFolder.value = false
+  }
+}
+
+function removeMediaFromLists(mediaId: string | number) {
+  const id = String(mediaId)
+
+  photos.value = photos.value.filter(item => String(item.id) !== id)
+  videos.value = videos.value.filter(item => String(item.id) !== id)
+  folderPhotos.value = folderPhotos.value.filter(item => String(item.id) !== id)
+  folderVideos.value = folderVideos.value.filter(item => String(item.id) !== id)
+}
+
+async function deleteSelectedPhoto() {
+  if (!selectedPhoto.value?.id || deletingPhoto.value)
+    return
+
+  const label = selectedPhoto.value.fileName || (selectedIsVideo.value ? 'this video' : 'this photo')
+  const confirmed = confirm(`Are you sure you want to delete "${label}"?`)
+
+  if (!confirmed)
+    return
+
+  deletingPhoto.value = true
+  errorMessage.value = ''
+  try {
+    const mediaId = selectedPhoto.value.id
+
+    await photosStore.deletePhoto(mediaId)
+    removeMediaFromLists(mediaId)
+    backFromPhoto()
+  }
+  catch (error) {
+    console.error('Failed to delete photo:', error)
+    errorMessage.value = axiosErrorMessage(
+      error,
+      selectedIsVideo.value ? 'Could not delete video.' : 'Could not delete photo.',
+    )
+  }
+  finally {
+    deletingPhoto.value = false
   }
 }
 
@@ -567,6 +642,16 @@ onBeforeUnmount(() => {
             Edit
           </VBtn>
           <VBtn
+            color="error"
+            variant="tonal"
+            prepend-icon="ri-delete-bin-line"
+            :loading="deletingFolder"
+            :disabled="loading || editFolderSaving"
+            @click="deleteSelectedFolder"
+          >
+            Delete
+          </VBtn>
+          <VBtn
             variant="tonal"
             prepend-icon="ri-arrow-left-line"
             @click="backToResults"
@@ -668,6 +753,16 @@ onBeforeUnmount(() => {
             @click="downloadPhoto"
           >
             Download
+          </VBtn>
+          <VBtn
+            color="error"
+            variant="tonal"
+            prepend-icon="ri-delete-bin-line"
+            :loading="deletingPhoto"
+            :disabled="loading || downloading"
+            @click="deleteSelectedPhoto"
+          >
+            Delete
           </VBtn>
           <VBtn
             variant="tonal"
