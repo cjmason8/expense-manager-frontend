@@ -1,7 +1,8 @@
 # Expense Manager Frontend.
 
 Vue 3 + Vite frontend for the expense manager application. The current app version is shown in the bottom-right corner
-of the page (from the `VERSION` file).
+of the page (from the `VERSION` file). Photo uploads keep running if you leave the Upload page; progress appears in the
+left nav Upload section when you navigate elsewhere.
 
 ## Recommended IDE Setup
 
