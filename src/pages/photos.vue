@@ -5,9 +5,13 @@ import { useRouter } from 'vue-router'
 import type { Document } from '@/types/document'
 import type { PhotoSearchParams } from '@/types/photo'
 import { usePhotosStore } from '@/stores/photosStore'
-import { photoDateLabel } from '@/utils/photoDates'
+import { photoDateLabel, toIsoDate } from '@/utils/photoDates'
 import { isVideoFileName } from '@/utils/photoMedia'
-import { mergePhotoStaticMetadata, photoDisplayName } from '@/utils/photoMetadata'
+import {
+  mergePhotoStaticMetadata,
+  parsePhotoStaticMetadata,
+  photoDisplayName,
+} from '@/utils/photoMetadata'
 
 type PhotosView = 'results' | 'folder' | 'photo'
 
@@ -44,6 +48,29 @@ const photoPreviewUrl = ref('')
 const photoReturnView = ref<PhotosView>('results')
 const downloading = ref(false)
 const selectedIsVideo = computed(() => isVideoFileName(selectedPhoto.value?.fileName))
+
+const editFolderDialog = ref(false)
+const editFolderSaving = ref(false)
+const editFolderError = ref('')
+const editFolderMetadataKey = ref(0)
+const editPlace = ref('')
+const editName = ref('')
+const editPeople = ref<string[]>([])
+const editFromDate = ref<Date | null>(null)
+const editToDate = ref<Date | null>(null)
+const editExtraMetaDataChunk = ref('')
+const editApplyFromToPhotos = ref(false)
+const editDateBaseline = ref<{ from: string; to: string } | null>(null)
+
+const editDatesChanged = computed(() => {
+  if (!editDateBaseline.value)
+    return Boolean(editFromDate.value || editToDate.value)
+
+  const fromIso = editFromDate.value ? toIsoDate(editFromDate.value) : ''
+  const toIso = editToDate.value ? toIsoDate(editToDate.value) : ''
+
+  return fromIso !== editDateBaseline.value.from || toIso !== editDateBaseline.value.to
+})
 
 function syncSearchParams() {
   searchParams.value.startDateString = searchFromDate.value
@@ -190,7 +217,89 @@ function backToResults() {
   folderVideos.value = []
   selectedPhoto.value = null
   clearPhotoPreview()
+  editFolderDialog.value = false
   view.value = 'results'
+}
+
+function openEditFolder() {
+  if (!selectedFolder.value)
+    return
+
+  const parsed = parsePhotoStaticMetadata(selectedFolder.value.metaDataChunk)
+
+  editPlace.value = parsed.place
+  editName.value = parsed.name
+  editPeople.value = [...parsed.people]
+  editFromDate.value = parsed.dateFrom
+  editToDate.value = parsed.dateTo
+  editExtraMetaDataChunk.value = parsed.extraMetaDataChunk
+  editApplyFromToPhotos.value = false
+  editDateBaseline.value = {
+    from: parsed.dateFrom ? toIsoDate(parsed.dateFrom) : '',
+    to: parsed.dateTo ? toIsoDate(parsed.dateTo) : '',
+  }
+  editFolderError.value = ''
+  editFolderMetadataKey.value += 1
+  editFolderDialog.value = true
+}
+
+function closeEditFolder() {
+  editFolderDialog.value = false
+  editFolderError.value = ''
+}
+
+function buildEditFolderMetaDataChunk() {
+  return mergePhotoStaticMetadata(editExtraMetaDataChunk.value, {
+    place: editPlace.value,
+    name: editName.value,
+    people: editPeople.value,
+    dateFrom: editFromDate.value,
+    dateTo: editToDate.value,
+  })
+}
+
+async function saveEditFolder() {
+  if (!selectedFolder.value?.id)
+    return
+
+  editFolderSaving.value = true
+  editFolderError.value = ''
+  try {
+    const metaDataChunk = buildEditFolderMetaDataChunk()
+    const applyDates = editApplyFromToPhotos.value && Boolean(editFromDate.value || editToDate.value)
+
+    const updated = await photosStore.updateFolder(
+      selectedFolder.value.id,
+      metaDataChunk,
+      applyDates,
+    )
+
+    selectedFolder.value = {
+      ...selectedFolder.value,
+      ...updated,
+      metaDataChunk: updated.metaDataChunk ?? metaDataChunk,
+    }
+
+    const index = folders.value.findIndex(item => String(item.id) === String(selectedFolder.value?.id))
+    if (index >= 0)
+      folders.value[index] = { ...folders.value[index], ...selectedFolder.value }
+
+    if (applyDates) {
+      const media = await photosStore.listFolderPhotos(selectedFolder.value)
+
+      folderPhotos.value = media.photos ?? []
+      folderVideos.value = media.videos ?? []
+    }
+
+    editFolderDialog.value = false
+  }
+  catch (error) {
+    console.error('Failed to update folder:', error)
+    editFolderError.value = axiosErrorMessage(error, 'Could not save folder.')
+  }
+  finally {
+    editFolderSaving.value = false
+  }
 }
 
 function backFromPhoto() {
@@ -399,13 +508,10 @@ onBeforeUnmount(() => {
                 class="photo-thumb"
                 @click="openPhoto(photo, 'results')"
               >
-                <VImg
-                  :src="photosStore.thumbnailUrl(photo.id)"
+                <PhotoThumbnail
+                  :photo-id="photo.id"
                   :alt="photo.fileName"
                   :title="photo.fileName"
-                  aspect-ratio="1"
-                  cover
-                  class="photo-thumb__image"
                 />
                 <div
                   v-if="photoDateLabel(photo.metaDataChunk)"
@@ -452,13 +558,22 @@ onBeforeUnmount(() => {
     <VCard v-else-if="view === 'folder'">
       <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
         <span :title="selectedFolder?.fileName || undefined">{{ photoDisplayName(selectedFolder?.fileName, selectedFolder?.metaDataChunk) }}</span>
-        <VBtn
-          variant="tonal"
-          prepend-icon="ri-arrow-left-line"
-          @click="backToResults"
-        >
-          Back to results
-        </VBtn>
+        <div class="d-flex flex-wrap gap-2">
+          <VBtn
+            variant="tonal"
+            prepend-icon="ri-edit-line"
+            @click="openEditFolder"
+          >
+            Edit
+          </VBtn>
+          <VBtn
+            variant="tonal"
+            prepend-icon="ri-arrow-left-line"
+            @click="backToResults"
+          >
+            Back to results
+          </VBtn>
+        </div>
       </VCardTitle>
       <VCardText>
         <div
@@ -495,13 +610,10 @@ onBeforeUnmount(() => {
                 class="photo-thumb"
                 @click="openPhoto(photo, 'folder')"
               >
-                <VImg
-                  :src="photosStore.thumbnailUrl(photo.id)"
+                <PhotoThumbnail
+                  :photo-id="photo.id"
                   :alt="photo.fileName"
                   :title="photo.fileName"
-                  aspect-ratio="1"
-                  cover
-                  class="photo-thumb__image"
                 />
                 <div
                   v-if="photoDateLabel(photo.metaDataChunk)"
@@ -599,6 +711,118 @@ onBeforeUnmount(() => {
         </div>
       </VCardText>
     </VCard>
+
+    <VDialog
+      v-model="editFolderDialog"
+      max-width="900px"
+      persistent
+    >
+      <VCard title="Edit folder">
+        <VCardText>
+          <p
+            v-if="selectedFolder?.fileName"
+            class="text-caption text-medium-emphasis mb-4"
+          >
+            Original folder: {{ selectedFolder.fileName }}
+          </p>
+
+          <div class="mb-4">
+            <h3 class="text-subtitle-1 mb-2">
+              Folder dates
+            </h3>
+            <p class="text-caption text-medium-emphasis mb-3">
+              From only = a single day. Change From/To and tick apply below to stamp every photo/video with the From date.
+            </p>
+            <VRow>
+              <VCol
+                cols="12"
+                md="4"
+              >
+                <label class="text-caption mb-1 d-inline-block">From</label>
+                <AppDatePicker
+                  v-model="editFromDate"
+                  class="w-100"
+                  show-icon
+                />
+              </VCol>
+              <VCol
+                cols="12"
+                md="4"
+              >
+                <label class="text-caption mb-1 d-inline-block">To</label>
+                <AppDatePicker
+                  v-model="editToDate"
+                  class="w-100"
+                  show-icon
+                />
+              </VCol>
+            </VRow>
+            <VCheckbox
+              v-model="editApplyFromToPhotos"
+              class="mt-2"
+              hide-details
+              :disabled="!editFromDate && !editToDate"
+              label="Apply From date to all photos and videos in this folder"
+            />
+            <p
+              v-if="editDatesChanged && !editApplyFromToPhotos"
+              class="text-caption text-medium-emphasis mt-1 mb-0"
+            >
+              Dates will update on the folder only unless you apply them to media.
+            </p>
+          </div>
+
+          <div class="mb-4">
+            <h3 class="text-subtitle-1 mb-2">
+              Place, name & people
+            </h3>
+            <PhotoStaticMetadataFields
+              v-model:place="editPlace"
+              v-model:name="editName"
+              v-model:people="editPeople"
+            />
+          </div>
+
+          <div class="mb-2">
+            <h3 class="text-subtitle-1 mb-2">
+              Other metadata (optional)
+            </h3>
+            <MetadataEditor
+              :key="`photo-folder-edit-meta-${editFolderMetadataKey}`"
+              v-model="editExtraMetaDataChunk"
+            />
+          </div>
+
+          <VAlert
+            v-if="editFolderError"
+            type="error"
+            class="mt-4"
+            variant="tonal"
+          >
+            {{ editFolderError }}
+          </VAlert>
+        </VCardText>
+
+        <VCardText>
+          <div class="d-flex gap-4 justify-end">
+            <VBtn
+              variant="outlined"
+              :disabled="editFolderSaving"
+              @click="closeEditFolder"
+            >
+              Cancel
+            </VBtn>
+            <VBtn
+              color="success"
+              :loading="editFolderSaving"
+              @click="saveEditFolder"
+            >
+              Save
+            </VBtn>
+          </div>
+        </VCardText>
+      </VCard>
+    </VDialog>
   </div>
 </template>
 

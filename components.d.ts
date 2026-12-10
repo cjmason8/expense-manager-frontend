@@ -57,6 +57,7 @@ declare module 'vue' {
     PaymentProvidersDialog: typeof import('./src/components/dialogs/PaymentProvidersDialog.vue')['default']
     PhotoDatePicker: typeof import('./src/components/PhotoDatePicker.vue')['default']
     PhotoStaticMetadataFields: typeof import('./src/components/PhotoStaticMetadataFields.vue')['default']
+    PhotoThumbnail: typeof import('./src/components/PhotoThumbnail.vue')['default']
     PricingPlanDialog: typeof import('./src/components/dialogs/PricingPlanDialog.vue')['default']
     ProductDescriptionEditor: typeof import('./src/@core/components/ProductDescriptionEditor.vue')['default']
     RecipeNotesEditor: typeof import('./src/components/RecipeNotesEditor.vue')['default']

@@ -122,9 +122,15 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as Document
   }
 
-  const thumbnailUrl = (id: string | number) => `/photos/${id}/thumbnail`
+  /** Authenticated fetch — raw <img src> cannot send the Cognito Bearer token. */
+  const getThumbnailObjectUrl = async (id: string | number) => {
+    const response = await axios.get(`/photos/${id}/thumbnail`, {
+      responseType: 'blob',
+      headers: { Accept: 'image/jpeg,image/*' },
+    })
 
-  const fullImageUrl = (id: string | number) => `/documents/get/${id}`
+    return URL.createObjectURL(response.data)
+  }
 
   const listFolderPhotos = async (folder: Document) => {
     if (!folder.id)
@@ -135,6 +141,23 @@ export const usePhotosStore = defineStore('photos', () => {
     })
 
     return response.data as PhotoSearchResults
+  }
+
+  const updateFolder = async (
+    folderId: string | number,
+    metaDataChunk: string,
+    applyFolderFromToPhotos = false,
+  ) => {
+    const response = await axios.put(
+      `/photos/folders/${folderId}`,
+      { metaDataChunk },
+      {
+        headers: jsonHeaders,
+        params: { applyFolderFromToPhotos },
+      },
+    )
+
+    return response.data as Document
   }
 
   const getPhotoBlob = async (id: string | number, fileName: string) => {
@@ -161,8 +184,8 @@ export const usePhotosStore = defineStore('photos', () => {
     upload,
     createDirectory,
     listFolderPhotos,
+    updateFolder,
     getPhotoBlob,
-    thumbnailUrl,
-    fullImageUrl,
+    getThumbnailObjectUrl,
   }
 })

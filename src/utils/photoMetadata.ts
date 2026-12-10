@@ -1,8 +1,18 @@
-import { mergePhotoDatesIntoChunk } from '@/utils/photoDates'
+import { isValid, parseISO } from 'date-fns'
+import { PHOTO_DATE_FROM_KEY, PHOTO_DATE_TO_KEY, mergePhotoDatesIntoChunk } from '@/utils/photoDates'
 
 export const PHOTO_PLACE_KEY = 'place'
 export const PHOTO_NAME_KEY = 'name'
 export const PHOTO_PERSON_KEY = 'person'
+
+const STATIC_KEYS = new Set([
+  PHOTO_PLACE_KEY,
+  PHOTO_NAME_KEY,
+  PHOTO_PERSON_KEY,
+  'event',
+  PHOTO_DATE_FROM_KEY,
+  PHOTO_DATE_TO_KEY,
+])
 
 export function photoDisplayName(fileName: string | undefined, metaDataChunk?: string | null) {
   const fallback = fileName?.trim() || 'Untitled'
@@ -36,7 +46,16 @@ export interface PhotoStaticMetadata {
   singleDate?: Date | null
 }
 
-function parseChunk(chunk: string | undefined): Record<string, unknown> {
+export interface ParsedPhotoStaticMetadata {
+  place: string
+  name: string
+  people: string[]
+  dateFrom: Date | null
+  dateTo: Date | null
+  extraMetaDataChunk: string
+}
+
+function parseChunk(chunk: string | undefined | null): Record<string, unknown> {
   if (!chunk?.trim())
     return {}
 
@@ -50,6 +69,62 @@ function parseChunk(chunk: string | undefined): Record<string, unknown> {
   }
 
   return {}
+}
+
+function firstString(value: unknown): string {
+  if (typeof value === 'string' && value.trim())
+    return value.trim()
+  if (Array.isArray(value) && value.length > 0)
+    return firstString(value[0])
+
+  return ''
+}
+
+function parsePeople(value: unknown): string[] {
+  if (typeof value === 'string' && value.trim())
+    return [value.trim()]
+  if (Array.isArray(value)) {
+    return value
+      .map(item => String(item).trim())
+      .filter(Boolean)
+  }
+
+  return []
+}
+
+function parseIsoDate(value: unknown): Date | null {
+  const raw = firstString(value)
+  if (!raw)
+    return null
+
+  const parsed = parseISO(raw)
+
+  return isValid(parsed) ? parsed : null
+}
+
+/** Split a stored metaDataChunk into form fields + leftover freeform JSON. */
+export function parsePhotoStaticMetadata(chunk?: string | null): ParsedPhotoStaticMetadata {
+  const base = parseChunk(chunk)
+  const place = firstString(base[PHOTO_PLACE_KEY])
+  const name = firstString(base[PHOTO_NAME_KEY])
+  const people = parsePeople(base[PHOTO_PERSON_KEY])
+  const dateFrom = parseIsoDate(base[PHOTO_DATE_FROM_KEY])
+  const dateTo = parseIsoDate(base[PHOTO_DATE_TO_KEY])
+
+  const extra: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(base)) {
+    if (!STATIC_KEYS.has(key))
+      extra[key] = value
+  }
+
+  return {
+    place,
+    name,
+    people,
+    dateFrom,
+    dateTo,
+    extraMetaDataChunk: Object.keys(extra).length === 0 ? '' : JSON.stringify(extra),
+  }
 }
 
 export function mergePhotoStaticMetadata(

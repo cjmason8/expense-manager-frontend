@@ -145,6 +145,7 @@ declare global {
   const parseDate: typeof import('./src/utils/dates')['parseDate']
   const parseExifCaptureDate: typeof import('./src/utils/photoExifDate')['parseExifCaptureDate']
   const parseExifDateString: typeof import('./src/utils/photoExifDate')['parseExifDateString']
+  const parsePhotoStaticMetadata: typeof import('./src/utils/photoMetadata')['parsePhotoStaticMetadata']
   const parseTotalInput: typeof import('./src/utils/maintenanceTotal')['parseTotalInput']
   const passwordValidator: typeof import('./src/@core/utils/validators')['passwordValidator']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
@@ -561,6 +562,7 @@ declare module 'vue' {
     readonly parseDate: UnwrapRef<typeof import('./src/utils/dates')['parseDate']>
     readonly parseExifCaptureDate: UnwrapRef<typeof import('./src/utils/photoExifDate')['parseExifCaptureDate']>
     readonly parseExifDateString: UnwrapRef<typeof import('./src/utils/photoExifDate')['parseExifDateString']>
+    readonly parsePhotoStaticMetadata: UnwrapRef<typeof import('./src/utils/photoMetadata')['parsePhotoStaticMetadata']>
     readonly parseTotalInput: UnwrapRef<typeof import('./src/utils/maintenanceTotal')['parseTotalInput']>
     readonly passwordValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
