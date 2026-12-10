@@ -53,9 +53,12 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as PhotoSearchResults
   }
 
-  /** Keep each multipart request small enough for prod nginx / gateway limits. */
-  const UPLOAD_BATCH_MAX_FILES = 8
-  const UPLOAD_BATCH_MAX_BYTES = 40 * 1024 * 1024
+  /**
+   * Keep each multipart request under common front-proxy caps (often ~32MB).
+   * App nginx/Spring allow 250MB, but an outer reverse proxy may reject earlier with 413.
+   */
+  const UPLOAD_BATCH_MAX_FILES = 4
+  const UPLOAD_BATCH_MAX_BYTES = 18 * 1024 * 1024
   const UPLOAD_TIMEOUT_MS = 10 * 60 * 1000
 
   const buildUploadBatches = (files: File[], relativePaths: string[]) => {
@@ -64,28 +67,36 @@ export const usePhotosStore = defineStore('photos', () => {
     let batchPaths: string[] = []
     let batchBytes = 0
 
+    const flush = () => {
+      if (!batchFiles.length)
+        return
+
+      batches.push({ files: batchFiles, relativePaths: batchPaths })
+      batchFiles = []
+      batchPaths = []
+      batchBytes = 0
+    }
+
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
       const path = relativePaths[i] ?? file.name
-      const nextBytes = batchBytes + (file.size || 0)
+      const fileBytes = file.size || 0
 
-      const wouldExceed = batchFiles.length > 0
-        && (batchFiles.length >= UPLOAD_BATCH_MAX_FILES || nextBytes > UPLOAD_BATCH_MAX_BYTES)
-
-      if (wouldExceed) {
-        batches.push({ files: batchFiles, relativePaths: batchPaths })
-        batchFiles = []
-        batchPaths = []
-        batchBytes = 0
-      }
+      // Oversized single files still go alone; anything already in the batch must flush first.
+      if (batchFiles.length > 0
+        && (batchFiles.length >= UPLOAD_BATCH_MAX_FILES || batchBytes + fileBytes > UPLOAD_BATCH_MAX_BYTES))
+        flush()
 
       batchFiles.push(file)
       batchPaths.push(path)
-      batchBytes += file.size || 0
+      batchBytes += fileBytes
+
+      // A single file at/over the batch limit should not absorb the next photo.
+      if (fileBytes >= UPLOAD_BATCH_MAX_BYTES)
+        flush()
     }
 
-    if (batchFiles.length)
-      batches.push({ files: batchFiles, relativePaths: batchPaths })
+    flush()
 
     return batches
   }

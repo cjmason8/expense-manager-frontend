@@ -20,7 +20,7 @@ export function photoUploadErrorMessage(error: unknown): string {
   }).response
 
   if (response?.status === 413)
-    return 'Upload too large for the server. Try fewer photos at once.'
+    return 'Upload too large for a proxy in front of the server. Photos are sent in smaller batches automatically — try again, or upload a smaller set.'
 
   if (response?.status === 504 || response?.status === 502)
     return 'Upload gateway timed out. Try fewer photos at once.'
@@ -28,7 +28,7 @@ export function photoUploadErrorMessage(error: unknown): string {
   const data = response?.data
   if (typeof data === 'string' && data.trim()) {
     if (data.toLowerCase().includes('request entity too large'))
-      return 'Upload too large for the server. Try fewer photos at once.'
+      return 'Upload too large for a proxy in front of the server. Photos are sent in smaller batches automatically — try again, or upload a smaller set.'
 
     return data.slice(0, 200)
   }
