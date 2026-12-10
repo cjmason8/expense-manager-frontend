@@ -28,7 +28,7 @@ const searchParams = ref<PhotoSearchParams>({
 const extraMetaDataChunk = ref('')
 const searchFromDate = ref<Date | null>(null)
 const searchToDate = ref<Date | null>(null)
-const place = ref('')
+const places = ref<string[]>([])
 const photoName = ref('')
 const people = ref<string[]>([])
 const searchMetadataKey = ref(0)
@@ -53,7 +53,7 @@ const editFolderDialog = ref(false)
 const editFolderSaving = ref(false)
 const editFolderError = ref('')
 const editFolderMetadataKey = ref(0)
-const editPlace = ref('')
+const editPlaces = ref<string[]>([])
 const editName = ref('')
 const editPeople = ref<string[]>([])
 const editFromDate = ref<Date | null>(null)
@@ -80,7 +80,7 @@ function syncSearchParams() {
     ? format(searchToDate.value, 'dd-MM-yyyy')
     : ''
   searchParams.value.metaDataChunk = mergePhotoStaticMetadata(extraMetaDataChunk.value, {
-    place: place.value,
+    places: places.value,
     name: photoName.value,
     people: people.value,
   })
@@ -92,7 +92,7 @@ function hasActiveSearch() {
     || searchParams.value.metaDataChunk.trim()
     || searchParams.value.startDateString
     || searchParams.value.endDateString
-    || place.value.trim()
+    || places.value.length
     || photoName.value.trim()
     || people.value.length,
   )
@@ -144,7 +144,7 @@ function clearSearch() {
   extraMetaDataChunk.value = ''
   searchFromDate.value = null
   searchToDate.value = null
-  place.value = ''
+  places.value = []
   photoName.value = ''
   people.value = []
   searchMetadataKey.value += 1
@@ -227,7 +227,7 @@ function openEditFolder() {
 
   const parsed = parsePhotoStaticMetadata(selectedFolder.value.metaDataChunk)
 
-  editPlace.value = parsed.place
+  editPlaces.value = [...parsed.places]
   editName.value = parsed.name
   editPeople.value = [...parsed.people]
   editFromDate.value = parsed.dateFrom
@@ -250,7 +250,7 @@ function closeEditFolder() {
 
 function buildEditFolderMetaDataChunk() {
   return mergePhotoStaticMetadata(editExtraMetaDataChunk.value, {
-    place: editPlace.value,
+    places: editPlaces.value,
     name: editName.value,
     people: editPeople.value,
     dateFrom: editFromDate.value,
@@ -398,9 +398,9 @@ onBeforeUnmount(() => {
         </VRow>
         <VRow>
           <VCol cols="12">
-            <label class="text-caption mb-1 d-inline-block">Place, name & people</label>
+            <label class="text-caption mb-1 d-inline-block">Places, name & people</label>
             <PhotoStaticMetadataFields
-              v-model:place="place"
+              v-model:places="places"
               v-model:name="photoName"
               v-model:people="people"
             />
@@ -774,10 +774,10 @@ onBeforeUnmount(() => {
 
           <div class="mb-4">
             <h3 class="text-subtitle-1 mb-2">
-              Place, name & people
+              Places, name & people
             </h3>
             <PhotoStaticMetadataFields
-              v-model:place="editPlace"
+              v-model:places="editPlaces"
               v-model:name="editName"
               v-model:people="editPeople"
             />

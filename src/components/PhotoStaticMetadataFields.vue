@@ -11,7 +11,7 @@ import type { MetadataKey } from '@/types/metadataKey'
 
 const NEW_OPTION = 'New'
 
-const place = defineModel<string>('place', { default: '' })
+const places = defineModel<string[]>('places', { default: () => [] })
 const name = defineModel<string>('name', { default: '' })
 const people = defineModel<string[]>('people', { default: () => [] })
 
@@ -19,7 +19,8 @@ const metadataKeysStore = useMetadataKeysStore()
 const metadataValuesStore = useMetadataValuesStore()
 const ready = ref(false)
 
-const newDialog = ref(false)
+type NewDialogKind = 'place' | 'person' | null
+const newDialogKind = ref<NewDialogKind>(null)
 const newDialogValue = ref('')
 
 const REQUIRED_KEYS = [PHOTO_PLACE_KEY, PHOTO_NAME_KEY, PHOTO_PERSON_KEY]
@@ -35,15 +36,22 @@ async function ensureKeys() {
       await metadataKeysStore.addMetadataKey(keyName)
   }
 
-  const personId = keyByName(PHOTO_PERSON_KEY)?.id
-  if (personId != null)
-    await metadataValuesStore.ensureValuesForKey(personId)
+  await Promise.all([
+    ensureValuesLoaded(PHOTO_PLACE_KEY),
+    ensureValuesLoaded(PHOTO_PERSON_KEY),
+  ])
 
   ready.value = true
 }
 
-function peopleItems() {
-  const key = keyByName(PHOTO_PERSON_KEY)
+async function ensureValuesLoaded(keyName: string) {
+  const id = keyByName(keyName)?.id
+  if (id != null)
+    await metadataValuesStore.ensureValuesForKey(id)
+}
+
+function catalogItems(keyName: string) {
+  const key = keyByName(keyName)
   const options = metadataValuesStore.valuesForKey(key?.id).map(item => item.value)
 
   return [NEW_OPTION, ...options]
@@ -65,41 +73,62 @@ async function ensureCatalogValue(keyName: string, value: string) {
   await metadataValuesStore.addMetadataValue(trimmed, key)
 }
 
-function openNewPersonDialog() {
+function openNewDialog(kind: Exclude<NewDialogKind, null>) {
+  newDialogKind.value = kind
   newDialogValue.value = ''
-  newDialog.value = true
 }
 
-async function saveNewPerson() {
+function closeNewDialog() {
+  newDialogKind.value = null
+  newDialogValue.value = ''
+}
+
+async function saveNewCatalogValue() {
   const trimmed = newDialogValue.value.trim()
-  if (!trimmed)
+  const kind = newDialogKind.value
+  if (!trimmed || !kind)
     return
 
-  await ensureCatalogValue(PHOTO_PERSON_KEY, trimmed)
-  if (!people.value.includes(trimmed))
-    people.value = [...people.value, trimmed]
+  const keyName = kind === 'place' ? PHOTO_PLACE_KEY : PHOTO_PERSON_KEY
+  const model = kind === 'place' ? places : people
 
-  newDialog.value = false
-  newDialogValue.value = ''
+  await ensureCatalogValue(keyName, trimmed)
+  if (!model.value.includes(trimmed))
+    model.value = [...model.value, trimmed]
+
+  closeNewDialog()
 }
 
-async function onPeopleUpdate(value: unknown) {
+async function onListUpdate(
+  keyName: string,
+  model: typeof places | typeof people,
+  value: unknown,
+  kind: Exclude<NewDialogKind, null>,
+) {
   const raw = (Array.isArray(value) ? value : [])
     .map(item => String(item).trim())
     .filter(Boolean)
 
   if (raw.includes(NEW_OPTION)) {
-    people.value = raw.filter(item => item !== NEW_OPTION)
-    openNewPersonDialog()
+    model.value = raw.filter(item => item !== NEW_OPTION)
+    openNewDialog(kind)
 
     return
   }
 
-  people.value = raw
-  await Promise.all(raw.map(person => ensureCatalogValue(PHOTO_PERSON_KEY, person)))
+  model.value = raw
+  await Promise.all(raw.map(item => ensureCatalogValue(keyName, item)))
 }
 
 onMounted(ensureKeys)
+
+watch(
+  () => keyByName(PHOTO_PLACE_KEY)?.id,
+  async id => {
+    if (id != null)
+      await metadataValuesStore.ensureValuesForKey(id)
+  },
+)
 
 watch(
   () => keyByName(PHOTO_PERSON_KEY)?.id,
@@ -117,11 +146,17 @@ watch(
         cols="12"
         md="4"
       >
-        <VTextField
-          v-model="place"
-          label="Place"
+        <VSelect
+          :model-value="places"
+          :items="catalogItems(PHOTO_PLACE_KEY)"
+          label="Places"
+          chips
+          closable-chips
+          multiple
           clearable
           hide-details
+          :disabled="!ready"
+          @update:model-value="onListUpdate(PHOTO_PLACE_KEY, places, $event, 'place')"
         />
       </VCol>
       <VCol
@@ -141,7 +176,7 @@ watch(
       >
         <VSelect
           :model-value="people"
-          :items="peopleItems()"
+          :items="catalogItems(PHOTO_PERSON_KEY)"
           label="People"
           chips
           closable-chips
@@ -149,36 +184,37 @@ watch(
           clearable
           hide-details
           :disabled="!ready"
-          @update:model-value="onPeopleUpdate"
+          @update:model-value="onListUpdate(PHOTO_PERSON_KEY, people, $event, 'person')"
         />
       </VCol>
     </VRow>
 
     <VDialog
-      v-model="newDialog"
+      :model-value="newDialogKind != null"
       max-width="420px"
+      @update:model-value="value => { if (!value) closeNewDialog() }"
     >
-      <VCard title="New person">
+      <VCard :title="newDialogKind === 'place' ? 'New place' : 'New person'">
         <VCardText>
           <VTextField
             v-model="newDialogValue"
-            label="Name"
+            :label="newDialogKind === 'place' ? 'Place' : 'Name'"
             autofocus
-            @keyup.enter="saveNewPerson"
+            @keyup.enter="saveNewCatalogValue"
           />
         </VCardText>
         <VCardText>
           <div class="d-flex gap-4 justify-end">
             <VBtn
               variant="outlined"
-              @click="newDialog = false"
+              @click="closeNewDialog"
             >
               Cancel
             </VBtn>
             <VBtn
               color="success"
               :disabled="!newDialogValue.trim()"
-              @click="saveNewPerson"
+              @click="saveNewCatalogValue"
             >
               Save
             </VBtn>

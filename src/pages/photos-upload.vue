@@ -24,7 +24,7 @@ const successMessage = ref('')
 const folderFromDate = ref<Date | null>(null)
 const folderToDate = ref<Date | null>(null)
 const singlePhotoDate = ref<Date | null>(null)
-const place = ref('')
+const places = ref<string[]>([])
 const photoName = ref('')
 const people = ref<string[]>([])
 
@@ -245,7 +245,7 @@ function clearStaticMetadata() {
   folderFromDate.value = null
   folderToDate.value = null
   singlePhotoDate.value = null
-  place.value = ''
+  places.value = []
   photoName.value = ''
   people.value = []
   exifFolderDateBaseline.value = null
@@ -259,7 +259,7 @@ function clearPending() {
 
 function buildUploadMetaDataChunk() {
   const fields = {
-    place: place.value,
+    places: places.value,
     name: photoName.value,
     people: people.value,
     dateFrom: null as Date | null,
@@ -491,13 +491,13 @@ function goBack() {
 
     <template v-if="pendingCount > 0">
       <VCard class="mb-4">
-        <VCardTitle>Place, name & people</VCardTitle>
+        <VCardTitle>Places, name & people</VCardTitle>
         <VCardText>
           <p class="text-caption text-medium-emphasis mb-3">
-            Applied to uploaded folders (and inherited by photos inside), or directly to loose photos. Place and name are free text; people uses the existing person list.
+            Applied to uploaded folders (and inherited by photos inside), or directly to loose photos. Places and people use the shared lists; name is free text.
           </p>
           <PhotoStaticMetadataFields
-            v-model:place="place"
+            v-model:places="places"
             v-model:name="photoName"
             v-model:people="people"
           />

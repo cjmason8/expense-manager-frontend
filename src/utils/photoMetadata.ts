@@ -38,7 +38,7 @@ export function photoDisplayName(fileName: string | undefined, metaDataChunk?: s
 }
 
 export interface PhotoStaticMetadata {
-  place?: string | null
+  places?: string[]
   name?: string | null
   people?: string[]
   dateFrom?: Date | null
@@ -47,7 +47,7 @@ export interface PhotoStaticMetadata {
 }
 
 export interface ParsedPhotoStaticMetadata {
-  place: string
+  places: string[]
   name: string
   people: string[]
   dateFrom: Date | null
@@ -80,7 +80,7 @@ function firstString(value: unknown): string {
   return ''
 }
 
-function parsePeople(value: unknown): string[] {
+function parseStringList(value: unknown): string[] {
   if (typeof value === 'string' && value.trim())
     return [value.trim()]
   if (Array.isArray(value)) {
@@ -90,6 +90,17 @@ function parsePeople(value: unknown): string[] {
   }
 
   return []
+}
+
+function writeStringList(base: Record<string, unknown>, key: string, values: string[] | undefined) {
+  const items = (values ?? [])
+    .map(item => item.trim())
+    .filter(Boolean)
+
+  if (items.length === 1)
+    base[key] = items[0]
+  else if (items.length > 1)
+    base[key] = items
 }
 
 function parseIsoDate(value: unknown): Date | null {
@@ -105,9 +116,9 @@ function parseIsoDate(value: unknown): Date | null {
 /** Split a stored metaDataChunk into form fields + leftover freeform JSON. */
 export function parsePhotoStaticMetadata(chunk?: string | null): ParsedPhotoStaticMetadata {
   const base = parseChunk(chunk)
-  const place = firstString(base[PHOTO_PLACE_KEY])
+  const places = parseStringList(base[PHOTO_PLACE_KEY])
   const name = firstString(base[PHOTO_NAME_KEY])
-  const people = parsePeople(base[PHOTO_PERSON_KEY])
+  const people = parseStringList(base[PHOTO_PERSON_KEY])
   const dateFrom = parseIsoDate(base[PHOTO_DATE_FROM_KEY])
   const dateTo = parseIsoDate(base[PHOTO_DATE_TO_KEY])
 
@@ -118,7 +129,7 @@ export function parsePhotoStaticMetadata(chunk?: string | null): ParsedPhotoStat
   }
 
   return {
-    place,
+    places,
     name,
     people,
     dateFrom,
@@ -144,22 +155,13 @@ export function mergePhotoStaticMetadata(
   delete base.event
   delete base[PHOTO_PERSON_KEY]
 
-  const place = fields.place?.trim()
-  if (place)
-    base[PHOTO_PLACE_KEY] = place
+  writeStringList(base, PHOTO_PLACE_KEY, fields.places)
 
   const name = fields.name?.trim()
   if (name)
     base[PHOTO_NAME_KEY] = name
 
-  const people = (fields.people ?? [])
-    .map(person => person.trim())
-    .filter(Boolean)
-
-  if (people.length === 1)
-    base[PHOTO_PERSON_KEY] = people[0]
-  else if (people.length > 1)
-    base[PHOTO_PERSON_KEY] = people
+  writeStringList(base, PHOTO_PERSON_KEY, fields.people)
 
   return Object.keys(base).length === 0 ? '' : JSON.stringify(base)
 }
