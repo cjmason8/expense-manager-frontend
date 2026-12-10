@@ -151,6 +151,7 @@ declare global {
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
   const photoDateLabel: typeof import('./src/utils/photoDates')['photoDateLabel']
   const photoDisplayName: typeof import('./src/utils/photoMetadata')['photoDisplayName']
+  const photoUploadErrorMessage: typeof import('./src/utils/photoUploadError')['photoUploadErrorMessage']
   const prefixWithPlus: typeof import('./src/@core/utils/formatters')['prefixWithPlus']
   const provide: typeof import('vue')['provide']
   const provideLocal: typeof import('@vueuse/core')['provideLocal']
@@ -568,6 +569,7 @@ declare module 'vue' {
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
     readonly photoDateLabel: UnwrapRef<typeof import('./src/utils/photoDates')['photoDateLabel']>
     readonly photoDisplayName: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoDisplayName']>
+    readonly photoUploadErrorMessage: UnwrapRef<typeof import('./src/utils/photoUploadError')['photoUploadErrorMessage']>
     readonly prefixWithPlus: UnwrapRef<typeof import('./src/@core/utils/formatters')['prefixWithPlus']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly provideLocal: UnwrapRef<typeof import('@vueuse/core')['provideLocal']>
