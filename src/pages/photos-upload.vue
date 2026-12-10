@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePhotosStore } from '@/stores/photosStore'
+import type { PhotoUploadProgress } from '@/stores/photosStore'
 import { toIsoDate } from '@/utils/photoDates'
 import { extractPhotoCaptureDate } from '@/utils/photoExifDate'
 import { mergePhotoStaticMetadata } from '@/utils/photoMetadata'
@@ -19,8 +20,28 @@ const metaDataChunk = ref('')
 const metadataKey = ref(0)
 const dragging = ref(false)
 const uploading = ref(false)
+const uploadProgress = ref<PhotoUploadProgress | null>(null)
 const errorMessage = ref('')
 const successMessage = ref('')
+
+const uploadProgressLabel = computed(() => {
+  const progress = uploadProgress.value
+  if (!progress)
+    return ''
+
+  if (progress.phase === 'processing') {
+    if (progress.batchCount > 1)
+      return `Processing batch ${progress.batchIndex} of ${progress.batchCount}…`
+
+    return 'Processing on server…'
+  }
+
+  if (progress.batchCount > 1)
+    return `Uploading batch ${progress.batchIndex} of ${progress.batchCount} — ${progress.percent}%`
+
+  return `Uploading ${progress.percent}%`
+})
+
 const folderFromDate = ref<Date | null>(null)
 const folderToDate = ref<Date | null>(null)
 const singlePhotoDate = ref<Date | null>(null)
@@ -286,6 +307,14 @@ async function upload() {
   }
 
   uploading.value = true
+  uploadProgress.value = {
+    percent: 0,
+    loadedBytes: 0,
+    totalBytes: pending.value.reduce((sum, item) => sum + (item.file.size || 0), 0) || 1,
+    batchIndex: 1,
+    batchCount: 1,
+    phase: 'uploading',
+  }
   errorMessage.value = ''
   successMessage.value = ''
   try {
@@ -298,6 +327,9 @@ async function upload() {
       relativePaths,
       chunk || undefined,
       shouldApplyFolderFromToPhotos(),
+      progress => {
+        uploadProgress.value = progress
+      },
     )
 
     successMessage.value = `Uploaded ${uploaded.length} photo(s).`
@@ -312,6 +344,7 @@ async function upload() {
   }
   finally {
     uploading.value = false
+    uploadProgress.value = null
   }
 }
 
@@ -532,6 +565,27 @@ function goBack() {
       {{ successMessage }}
     </VAlert>
 
+    <VCard
+      v-if="uploading && uploadProgress"
+      class="mb-4"
+    >
+      <VCardTitle>{{ uploadProgressLabel }}</VCardTitle>
+      <VCardText>
+        <VProgressLinear
+          :model-value="uploadProgress.percent"
+          color="primary"
+          height="10"
+          rounded
+        />
+        <div class="text-caption text-medium-emphasis mt-2">
+          {{ uploadProgress.percent }}%
+          <template v-if="uploadProgress.batchCount > 1">
+            · batch {{ uploadProgress.batchIndex }} of {{ uploadProgress.batchCount }}
+          </template>
+        </div>
+      </VCardText>
+    </VCard>
+
     <VCard>
       <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
         <span>Ready to upload ({{ pendingCount }})</span>
@@ -546,7 +600,7 @@ function goBack() {
           <VBtn
             color="primary"
             :loading="uploading"
-            :disabled="!pendingCount"
+            :disabled="!pendingCount || uploading"
             @click="upload"
           >
             Upload

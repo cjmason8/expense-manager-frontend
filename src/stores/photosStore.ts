@@ -8,6 +8,15 @@ const jsonHeaders = {
   'Accept': 'application/json',
 }
 
+export interface PhotoUploadProgress {
+  percent: number
+  loadedBytes: number
+  totalBytes: number
+  batchIndex: number
+  batchCount: number
+  phase: 'uploading' | 'processing'
+}
+
 export const usePhotosStore = defineStore('photos', () => {
   const search = async (params: PhotoSearchParams) => {
     const response = await axios.post(
@@ -66,6 +75,7 @@ export const usePhotosStore = defineStore('photos', () => {
     relativePaths: string[],
     metaDataChunk?: string,
     applyFolderFromToPhotos = false,
+    onBatchProgress?: (loaded: number, total: number) => void,
   ) => {
     const formData = new FormData()
 
@@ -79,6 +89,16 @@ export const usePhotosStore = defineStore('photos', () => {
     const response = await axios.post('/photos/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: UPLOAD_TIMEOUT_MS,
+      onUploadProgress: event => {
+        if (!onBatchProgress)
+          return
+
+        const total = event.total && event.total > 0
+          ? event.total
+          : files.reduce((sum, file) => sum + (file.size || 0), 0)
+
+        onBatchProgress(event.loaded || 0, total)
+      },
     })
 
     return response.data as Document[]
@@ -89,20 +109,74 @@ export const usePhotosStore = defineStore('photos', () => {
     relativePaths: string[],
     metaDataChunk?: string,
     applyFolderFromToPhotos = false,
+    onProgress?: (progress: PhotoUploadProgress) => void,
   ) => {
     const batches = buildUploadBatches(files, relativePaths)
     const uploaded: Document[] = []
 
-    for (const batch of batches) {
+    const batchByteTotals = batches.map(batch =>
+      batch.files.reduce((sum, file) => sum + (file.size || 0), 0),
+    )
+
+    const totalBytes = batchByteTotals.reduce((sum, size) => sum + size, 0) || 1
+    let completedBytes = 0
+
+    const emit = (
+      loadedInBatch: number,
+      batchTotal: number,
+      batchIndex: number,
+      phase: PhotoUploadProgress['phase'],
+    ) => {
+      if (!onProgress)
+        return
+
+      const cappedLoaded = Math.min(Math.max(loadedInBatch, 0), batchTotal || loadedInBatch)
+      const loadedBytes = Math.min(completedBytes + cappedLoaded, totalBytes)
+      const percent = Math.min(100, Math.round((loadedBytes / totalBytes) * 100))
+
+      onProgress({
+        percent,
+        loadedBytes,
+        totalBytes,
+        batchIndex,
+        batchCount: batches.length,
+        phase,
+      })
+    }
+
+    for (let i = 0; i < batches.length; i++) {
+      const batch = batches[i]
+      const batchTotal = batchByteTotals[i] || 1
+
+      emit(0, batchTotal, i + 1, 'uploading')
+
       const batchResult = await uploadBatch(
         batch.files,
         batch.relativePaths,
         metaDataChunk,
         applyFolderFromToPhotos,
+        (loaded, total) => {
+          const effectiveTotal = total > 0 ? total : batchTotal
+          if (loaded >= effectiveTotal)
+            emit(effectiveTotal, effectiveTotal, i + 1, 'processing')
+          else
+            emit(loaded, effectiveTotal, i + 1, 'uploading')
+        },
       )
 
+      completedBytes += batchTotal
+      emit(0, batchTotal, i + 1, 'processing')
       uploaded.push(...batchResult)
     }
+
+    onProgress?.({
+      percent: 100,
+      loadedBytes: totalBytes,
+      totalBytes,
+      batchIndex: batches.length,
+      batchCount: batches.length,
+      phase: 'processing',
+    })
 
     return uploaded
   }
