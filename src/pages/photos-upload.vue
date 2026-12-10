@@ -83,12 +83,24 @@ function isAllowedMedia(file: File) {
 }
 
 async function addFiles(files: PendingUpload[]) {
-  const accepted = files.filter(item => isAllowedMedia(item.file))
-  const rejected = files.length - accepted.length
-  if (rejected > 0)
-    errorMessage.value = `${rejected} file(s) skipped. Only JPEG, PNG, WebP, and MP4 are supported.`
-  else
+  const accepted: PendingUpload[] = []
+  const rejected: PendingUpload[] = []
+
+  for (const item of files) {
+    if (isAllowedMedia(item.file))
+      accepted.push(item)
+    else
+      rejected.push(item)
+  }
+
+  if (rejected.length > 0) {
+    const names = rejected.map(item => item.relativePath || item.file.name)
+
+    errorMessage.value = `${rejected.length} file(s) skipped (only JPEG, PNG, WebP, and MP4 are supported): ${names.join(', ')}`
+  }
+  else {
     errorMessage.value = ''
+  }
 
   const existing = new Set(pending.value.map(item => `${item.relativePath}::${item.file.name}::${item.file.size}`))
   let added = false
