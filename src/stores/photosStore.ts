@@ -101,6 +101,22 @@ export const usePhotosStore = defineStore('photos', () => {
     return batches
   }
 
+  const isLikelyResponseAbort = (error: unknown) => {
+    if (!error || typeof error !== 'object')
+      return false
+
+    const err = error as { code?: string; message?: string; response?: unknown }
+    if (err.response)
+      return false
+
+    const message = (err.message || '').toLowerCase()
+
+    return err.code === 'ERR_NETWORK'
+      || err.code === 'ECONNABORTED'
+      || message.includes('network error')
+      || message.includes('err_network')
+  }
+
   const uploadBatch = async (
     files: File[],
     relativePaths: string[],
@@ -117,22 +133,39 @@ export const usePhotosStore = defineStore('photos', () => {
     if (applyFolderFromToPhotos)
       formData.append('applyFolderFromToPhotos', 'true')
 
-    const response = await axios.post('/photos/upload', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: UPLOAD_TIMEOUT_MS,
-      onUploadProgress: event => {
-        if (!onBatchProgress)
-          return
+    let bytesFullySent = false
 
-        const total = event.total && event.total > 0
-          ? event.total
-          : files.reduce((sum, file) => sum + (file.size || 0), 0)
+    try {
+      const response = await axios.post('/photos/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: UPLOAD_TIMEOUT_MS,
+        onUploadProgress: event => {
+          if (!onBatchProgress)
+            return
 
-        onBatchProgress(event.loaded || 0, total)
-      },
-    })
+          const total = event.total && event.total > 0
+            ? event.total
+            : files.reduce((sum, file) => sum + (file.size || 0), 0)
 
-    return response.data as Document[]
+          if (total > 0 && (event.loaded || 0) >= total)
+            bytesFullySent = true
+
+          onBatchProgress(event.loaded || 0, total)
+        },
+      })
+
+      return response.data as Document[]
+    }
+    catch (error) {
+      // Server often finished saving before the response write; don't stop later batches.
+      if (bytesFullySent && isLikelyResponseAbort(error)) {
+        console.warn('Upload batch response aborted after bytes were sent; continuing.', error)
+
+        return []
+      }
+
+      throw error
+    }
   }
 
   const runUpload = async (
@@ -151,6 +184,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
     const totalBytes = batchByteTotals.reduce((sum, size) => sum + size, 0) || 1
     let completedBytes = 0
+    let assumedSavedAfterAbort = 0
 
     const emit = (
       loadedInBatch: number,
@@ -197,7 +231,10 @@ export const usePhotosStore = defineStore('photos', () => {
 
       completedBytes += batchTotal
       emit(0, batchTotal, i + 1, 'processing')
-      uploaded.push(...batchResult)
+      if (batchResult.length)
+        uploaded.push(...batchResult)
+      else
+        assumedSavedAfterAbort += batch.files.length
     }
 
     onProgress?.({
@@ -209,7 +246,10 @@ export const usePhotosStore = defineStore('photos', () => {
       phase: 'processing',
     })
 
-    return uploaded
+    return {
+      uploaded,
+      assumedSavedAfterAbort,
+    }
   }
 
   /**
@@ -241,7 +281,7 @@ export const usePhotosStore = defineStore('photos', () => {
     }
 
     try {
-      const uploaded = await runUpload(
+      const result = await runUpload(
         files,
         relativePaths,
         metaDataChunk,
@@ -251,11 +291,15 @@ export const usePhotosStore = defineStore('photos', () => {
         },
       )
 
+      const savedCount = result.uploaded.length + result.assumedSavedAfterAbort
+
       uploadStatus.value = 'success'
       uploadProgress.value = null
-      uploadMessage.value = `Uploaded ${uploaded.length} photo(s).`
+      uploadMessage.value = result.assumedSavedAfterAbort > 0
+        ? `Uploaded about ${savedCount} photo(s). Some responses were dropped after save — re-upload the folder to fill any gaps (existing files are skipped).`
+        : `Uploaded ${result.uploaded.length} photo(s).`
 
-      return uploaded
+      return result.uploaded
     }
     catch (error) {
       console.error('Photo upload failed:', error)
