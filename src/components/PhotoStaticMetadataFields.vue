@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useMetadataKeysStore } from '@/stores/metadataKeysStore'
 import { useMetadataValuesStore } from '@/stores/metadataValuesStore'
 import {
@@ -50,6 +50,9 @@ async function ensureValuesLoaded(keyName: string) {
     await metadataValuesStore.ensureValuesForKey(id)
 }
 
+const placeItems = computed(() => catalogItems(PHOTO_PLACE_KEY))
+const peopleItems = computed(() => catalogItems(PHOTO_PERSON_KEY))
+
 function catalogItems(keyName: string) {
   const key = keyByName(keyName)
   const options = metadataValuesStore.valuesForKey(key?.id).map(item => item.value)
@@ -99,15 +102,21 @@ async function saveNewCatalogValue() {
   closeNewDialog()
 }
 
-async function onListUpdate(
+function normalizeList(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : (value == null || value === '' ? [] : [value])
+
+  return raw
+    .map(item => String(item).trim())
+    .filter(Boolean)
+}
+
+async function applyListUpdate(
   keyName: string,
   model: typeof places | typeof people,
   value: unknown,
   kind: Exclude<NewDialogKind, null>,
 ) {
-  const raw = (Array.isArray(value) ? value : [])
-    .map(item => String(item).trim())
-    .filter(Boolean)
+  const raw = normalizeList(value)
 
   if (raw.includes(NEW_OPTION)) {
     model.value = raw.filter(item => item !== NEW_OPTION)
@@ -116,8 +125,16 @@ async function onListUpdate(
     return
   }
 
-  model.value = raw
+  model.value = [...raw]
   await Promise.all(raw.map(item => ensureCatalogValue(keyName, item)))
+}
+
+async function onPlacesUpdate(value: unknown) {
+  await applyListUpdate(PHOTO_PLACE_KEY, places, value, 'place')
+}
+
+async function onPeopleUpdate(value: unknown) {
+  await applyListUpdate(PHOTO_PERSON_KEY, people, value, 'person')
 }
 
 onMounted(ensureKeys)
@@ -148,7 +165,7 @@ watch(
       >
         <VSelect
           :model-value="places"
-          :items="catalogItems(PHOTO_PLACE_KEY)"
+          :items="placeItems"
           label="Places"
           chips
           closable-chips
@@ -156,7 +173,7 @@ watch(
           clearable
           hide-details
           :disabled="!ready"
-          @update:model-value="onListUpdate(PHOTO_PLACE_KEY, places, $event, 'place')"
+          @update:model-value="onPlacesUpdate"
         />
       </VCol>
       <VCol
@@ -176,7 +193,7 @@ watch(
       >
         <VSelect
           :model-value="people"
-          :items="catalogItems(PHOTO_PERSON_KEY)"
+          :items="peopleItems"
           label="People"
           chips
           closable-chips
@@ -184,7 +201,7 @@ watch(
           clearable
           hide-details
           :disabled="!ready"
-          @update:model-value="onListUpdate(PHOTO_PERSON_KEY, people, $event, 'person')"
+          @update:model-value="onPeopleUpdate"
         />
       </VCol>
     </VRow>
