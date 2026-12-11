@@ -115,6 +115,7 @@ export const usePhotosStore = defineStore('photos', () => {
       message?: string
       response?: { status?: number }
     }
+
     const status = err.response?.status
     if (status === 408 || status === 502 || status === 503 || status === 504)
       return true
@@ -162,12 +163,12 @@ export const usePhotosStore = defineStore('photos', () => {
           const total = event.total && event.total > 0
             ? event.total
             : fileBytesTotal
+
           const loaded = event.loaded || 0
 
           // Multipart framing can make loaded lag file-size totals slightly.
-          if (total > 0 && loaded >= total * 0.98)
-            bytesFullySent = true
-          else if (fileBytesTotal > 0 && loaded >= fileBytesTotal)
+          if ((total > 0 && loaded >= total * 0.98)
+            || (fileBytesTotal > 0 && loaded >= fileBytesTotal))
             bytesFullySent = true
 
           onBatchProgress?.(loaded, total)
