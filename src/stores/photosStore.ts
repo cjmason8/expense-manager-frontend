@@ -101,11 +101,28 @@ export const usePhotosStore = defineStore('photos', () => {
     return batches
   }
 
-  const isLikelyResponseAbort = (error: unknown) => {
+  /**
+   * After the request body is fully sent, proxies often idle-timeout while the
+   * server finishes saving (ALB ~60s) and return network errors or 408/502/504.
+   * The batch is usually already saved — continue so later batches still run.
+   */
+  const isLikelyPostUploadDrop = (error: unknown) => {
     if (!error || typeof error !== 'object')
       return false
 
-    const err = error as { code?: string; message?: string; response?: unknown }
+    const err = error as {
+      code?: string
+      message?: string
+      response?: { status?: number }
+    }
+    const status = err.response?.status
+    if (status === 408 || status === 502 || status === 503 || status === 504)
+      return true
+
+    // Axios may still expose a status-less response object for some resets.
+    if (err.response && status == null)
+      return true
+
     if (err.response)
       return false
 
@@ -115,6 +132,7 @@ export const usePhotosStore = defineStore('photos', () => {
       || err.code === 'ECONNABORTED'
       || message.includes('network error')
       || message.includes('err_network')
+      || message.includes('timeout')
   }
 
   const uploadBatch = async (
@@ -134,32 +152,33 @@ export const usePhotosStore = defineStore('photos', () => {
       formData.append('applyFolderFromToPhotos', 'true')
 
     let bytesFullySent = false
+    const fileBytesTotal = files.reduce((sum, file) => sum + (file.size || 0), 0)
 
     try {
       const response = await axios.post('/photos/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: UPLOAD_TIMEOUT_MS,
         onUploadProgress: event => {
-          if (!onBatchProgress)
-            return
-
           const total = event.total && event.total > 0
             ? event.total
-            : files.reduce((sum, file) => sum + (file.size || 0), 0)
+            : fileBytesTotal
+          const loaded = event.loaded || 0
 
-          if (total > 0 && (event.loaded || 0) >= total)
+          // Multipart framing can make loaded lag file-size totals slightly.
+          if (total > 0 && loaded >= total * 0.98)
+            bytesFullySent = true
+          else if (fileBytesTotal > 0 && loaded >= fileBytesTotal)
             bytesFullySent = true
 
-          onBatchProgress(event.loaded || 0, total)
+          onBatchProgress?.(loaded, total)
         },
       })
 
       return response.data as Document[]
     }
     catch (error) {
-      // Server often finished saving before the response write; don't stop later batches.
-      if (bytesFullySent && isLikelyResponseAbort(error)) {
-        console.warn('Upload batch response aborted after bytes were sent; continuing.', error)
+      if (bytesFullySent && isLikelyPostUploadDrop(error)) {
+        console.warn('Upload batch response dropped after bytes were sent; continuing.', error)
 
         return []
       }
