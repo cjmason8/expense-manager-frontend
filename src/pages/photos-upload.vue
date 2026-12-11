@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { usePhotosStore } from '@/stores/photosStore'
@@ -20,6 +20,8 @@ const {
   uploadProgress,
   uploadStatus,
   uploadMessage,
+  activeJob,
+  hasActiveServerJob,
 } = storeToRefs(photosStore)
 
 const pending = ref<PendingUpload[]>([])
@@ -30,8 +32,16 @@ const errorMessage = ref('')
 
 const uploadProgressLabel = computed(() => {
   const progress = uploadProgress.value
+  const job = activeJob.value
   if (!progress)
     return ''
+
+  if (job && (progress.uploadedCount != null || progress.totalCount != null)) {
+    const uploaded = progress.uploadedCount ?? job.uploadedCount
+    const total = progress.totalCount ?? job.totalCount
+
+    return `Server job: ${uploaded} of ${total} photos saved (${progress.percent}%)`
+  }
 
   if (progress.phase === 'processing') {
     if (progress.batchCount > 1)
@@ -44,6 +54,29 @@ const uploadProgressLabel = computed(() => {
     return `Uploading batch ${progress.batchIndex} of ${progress.batchCount} — ${progress.percent}%`
 
   return `Uploading ${progress.percent}%`
+})
+
+const canResumeJob = computed(() =>
+  hasActiveServerJob.value && uploadStatus.value === 'interrupted' && pending.value.length > 0,
+)
+
+const showJobProgressCard = computed(() =>
+  Boolean(uploadProgress.value)
+  && (isUploading.value || uploadStatus.value === 'interrupted'),
+)
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible')
+    photosStore.refreshActiveJob().catch(() => {})
+}
+
+onMounted(() => {
+  photosStore.refreshActiveJob().catch(() => {})
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 const folderFromDate = ref<Date | null>(null)
@@ -331,25 +364,43 @@ async function upload() {
   const relativePaths = pending.value.map(item => item.relativePath)
   const chunk = buildUploadMetaDataChunk()
   const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
+  const resume = canResumeJob.value
 
-  // Clear the form immediately so navigating away is safe; progress lives in the store.
+  // Clear the form immediately so navigating away is safe; progress lives in the store / job.
   pending.value = []
   metaDataChunk.value = ''
   clearStaticMetadata()
   metadataKey.value += 1
   errorMessage.value = ''
-  photosStore.clearUploadFeedback()
+  if (!resume)
+    photosStore.clearUploadFeedback()
 
   try {
-    await photosStore.startUpload(
-      files,
-      relativePaths,
-      chunk || undefined,
-      applyFolderFromToPhotos,
-    )
+    if (resume) {
+      await photosStore.resumeUpload(files, relativePaths)
+    }
+    else {
+      await photosStore.startUpload(
+        files,
+        relativePaths,
+        chunk || undefined,
+        applyFolderFromToPhotos,
+      )
+    }
   }
   catch {
-    // Error message is kept on the store for when the user returns to this page.
+    // Error / interrupted message is kept on the store for when the user returns.
+  }
+}
+
+async function cancelJob() {
+  errorMessage.value = ''
+  try {
+    await photosStore.cancelActiveUploadJob()
+  }
+  catch (error) {
+    console.error('Failed to cancel upload job:', error)
+    errorMessage.value = 'Could not cancel the upload job.'
   }
 }
 
@@ -528,6 +579,14 @@ function goBack() {
       {{ uploadMessage }}
     </VAlert>
     <VAlert
+      v-if="uploadStatus === 'interrupted' && uploadMessage"
+      type="warning"
+      class="mb-4"
+      variant="tonal"
+    >
+      {{ uploadMessage }}
+    </VAlert>
+    <VAlert
       v-if="uploadStatus === 'success' && uploadMessage"
       type="success"
       class="mb-4"
@@ -539,13 +598,20 @@ function goBack() {
     </VAlert>
 
     <VCard
-      v-if="isUploading && uploadProgress"
+      v-if="showJobProgressCard && uploadProgress"
       class="mb-4"
     >
       <VCardTitle>{{ uploadProgressLabel }}</VCardTitle>
       <VCardText>
         <p class="text-caption text-medium-emphasis mb-3">
-          You can leave this page — the upload keeps running. Come back here anytime to check progress.
+          <template v-if="isUploading">
+            Files already accepted stay on the server even if this browser sleeps.
+            You can leave this page — come back anytime to check status.
+          </template>
+          <template v-else>
+            Re-select the same folder below and click Resume to send the remaining files.
+            Already saved photos are skipped.
+          </template>
         </p>
         <VProgressLinear
           :model-value="uploadProgress.percent"
@@ -553,11 +619,25 @@ function goBack() {
           height="10"
           rounded
         />
-        <div class="text-caption text-medium-emphasis mt-2">
-          {{ uploadProgress.percent }}%
-          <template v-if="uploadProgress.batchCount > 1">
-            · batch {{ uploadProgress.batchIndex }} of {{ uploadProgress.batchCount }}
-          </template>
+        <div class="d-flex align-center justify-space-between flex-wrap gap-2 text-caption text-medium-emphasis mt-2">
+          <span>
+            {{ uploadProgress.percent }}%
+            <template v-if="uploadProgress.uploadedCount != null && uploadProgress.totalCount != null">
+              · {{ uploadProgress.uploadedCount }} / {{ uploadProgress.totalCount }} on server
+            </template>
+            <template v-else-if="uploadProgress.batchCount > 1">
+              · batch {{ uploadProgress.batchIndex }} of {{ uploadProgress.batchCount }}
+            </template>
+          </span>
+          <VBtn
+            v-if="hasActiveServerJob && !isUploading"
+            size="small"
+            variant="text"
+            color="error"
+            @click="cancelJob"
+          >
+            Cancel job
+          </VBtn>
         </div>
       </VCardText>
     </VCard>
@@ -579,7 +659,7 @@ function goBack() {
             :disabled="!pendingCount || isUploading"
             @click="upload"
           >
-            Upload
+            {{ canResumeJob ? 'Resume' : 'Upload' }}
           </VBtn>
         </div>
       </VCardTitle>
@@ -588,7 +668,15 @@ function goBack() {
           v-if="!pendingCount"
           class="text-medium-emphasis"
         >
-          {{ isUploading ? 'Upload in progress…' : 'No files selected yet.' }}
+          <template v-if="isUploading">
+            Upload in progress…
+          </template>
+          <template v-else-if="hasActiveServerJob">
+            Re-select the folder to resume the paused server job.
+          </template>
+          <template v-else>
+            No files selected yet.
+          </template>
         </div>
         <VList
           v-else

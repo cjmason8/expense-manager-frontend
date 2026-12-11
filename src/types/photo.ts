@@ -12,3 +12,19 @@ export interface PhotoSearchResults {
   photos: Document[]
   videos: Document[]
 }
+
+export interface PhotoUploadJob {
+  id: string
+  folderName: string
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | string
+  metaDataChunk?: string
+  applyFolderFromToPhotos?: boolean
+  totalCount: number
+  uploadedCount: number
+  failedCount: number
+  pendingCount: number
+  percentComplete: number
+  created?: string
+  updated?: string
+  pendingRelativePaths?: string[]
+}

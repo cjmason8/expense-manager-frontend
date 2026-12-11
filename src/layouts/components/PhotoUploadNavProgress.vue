@@ -9,17 +9,29 @@ const router = useRouter()
 const route = useRoute()
 const configStore = useLayoutConfigStore()
 const photosStore = usePhotosStore()
-const { isUploading, uploadProgress, uploadFileCount } = storeToRefs(photosStore)
+
+const {
+  isUploading,
+  uploadProgress,
+  uploadFileCount,
+  uploadStatus,
+  activeJob,
+  hasActiveServerJob,
+} = storeToRefs(photosStore)
+
 const isMini = configStore.isVerticalNavMini()
 
 /** Hide on the upload page itself so it only nudges you when you've left. */
 const showInNav = computed(() =>
-  isUploading.value
+  (isUploading.value || uploadStatus.value === 'interrupted' || hasActiveServerJob.value)
   && Boolean(uploadProgress.value)
   && route.name !== 'photos-upload',
 )
 
 const statusLabel = computed(() => {
+  if (uploadStatus.value === 'interrupted' || (!isUploading.value && hasActiveServerJob.value))
+    return 'Paused'
+
   const progress = uploadProgress.value
   if (!progress)
     return 'In progress'
@@ -40,21 +52,34 @@ const percentLabel = computed(() => {
 
 const title = computed(() => {
   const progress = uploadProgress.value
+  const job = activeJob.value
   if (!progress)
     return 'Photo upload in progress'
 
-  const batch = progress.batchCount > 1
-    ? ` · batch ${progress.batchIndex} of ${progress.batchCount}`
-    : ''
+  const counts = job
+    ? ` · ${job.uploadedCount}/${job.totalCount}`
+    : (uploadFileCount.value ? ` · ${uploadFileCount.value} files` : '')
 
-  const files = uploadFileCount.value ? ` · ${uploadFileCount.value} files` : ''
-
-  return `${statusLabel.value} ${progress.percent}%${batch}${files}`
+  return `${statusLabel.value} ${progress.percent}%${counts}`
 })
 
 function openUploadPage() {
   router.push({ name: 'photos-upload' })
 }
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible')
+    photosStore.refreshActiveJob().catch(() => {})
+}
+
+onMounted(() => {
+  photosStore.refreshActiveJob().catch(() => {})
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
 </script>
 
 <template>

@@ -3,13 +3,15 @@ import { computed, ref } from 'vue'
 
 import { useAuthStore } from '@/stores/authStore'
 import type { Document } from '@/types/document'
-import type { PhotoSearchParams, PhotoSearchResults } from '@/types/photo'
+import type { PhotoSearchParams, PhotoSearchResults, PhotoUploadJob } from '@/types/photo'
 import { photoUploadErrorMessage } from '@/utils/photoUploadError'
 
 const jsonHeaders = {
   'Content-Type': 'application/json',
   'Accept': 'application/json',
 }
+
+const ACTIVE_JOB_STORAGE_KEY = 'expense-manager-photo-upload-job'
 
 export interface PhotoUploadProgress {
   percent: number
@@ -18,16 +20,27 @@ export interface PhotoUploadProgress {
   batchIndex: number
   batchCount: number
   phase: 'uploading' | 'processing'
+  uploadedCount?: number
+  totalCount?: number
+  pendingCount?: number
 }
 
-export type PhotoUploadStatus = 'idle' | 'uploading' | 'success' | 'error'
+export type PhotoUploadStatus = 'idle' | 'uploading' | 'success' | 'error' | 'interrupted'
 
 export const usePhotosStore = defineStore('photos', () => {
   const uploadStatus = ref<PhotoUploadStatus>('idle')
   const uploadProgress = ref<PhotoUploadProgress | null>(null)
   const uploadMessage = ref('')
   const uploadFileCount = ref(0)
+  const activeJob = ref<PhotoUploadJob | null>(null)
   const isUploading = computed(() => uploadStatus.value === 'uploading')
+
+  const hasActiveServerJob = computed(() =>
+    Boolean(activeJob.value && activeJob.value.status === 'IN_PROGRESS'),
+  )
+
+  let pollTimer: ReturnType<typeof setInterval> | null = null
+  let refreshActiveJobFn: (() => Promise<PhotoUploadJob | null>) | null = null
 
   const clearUploadFeedback = () => {
     if (uploadStatus.value === 'uploading')
@@ -37,6 +50,60 @@ export const usePhotosStore = defineStore('photos', () => {
     uploadProgress.value = null
     uploadMessage.value = ''
     uploadFileCount.value = 0
+  }
+
+  const persistActiveJobId = (jobId: string | null) => {
+    if (!jobId) {
+      localStorage.removeItem(ACTIVE_JOB_STORAGE_KEY)
+
+      return
+    }
+    localStorage.setItem(ACTIVE_JOB_STORAGE_KEY, jobId)
+  }
+
+  const readPersistedJobId = () => localStorage.getItem(ACTIVE_JOB_STORAGE_KEY)
+
+  const stopJobPolling = () => {
+    if (pollTimer) {
+      clearInterval(pollTimer)
+      pollTimer = null
+    }
+  }
+
+  const startJobPolling = () => {
+    stopJobPolling()
+    pollTimer = setInterval(() => {
+      refreshActiveJobFn?.().catch(() => {})
+    }, 5000)
+  }
+
+  const applyJobToUi = (job: PhotoUploadJob | null, opts?: { message?: string; status?: PhotoUploadStatus }) => {
+    activeJob.value = job
+    if (!job) {
+      persistActiveJobId(null)
+      stopJobPolling()
+
+      return
+    }
+
+    persistActiveJobId(job.id)
+    uploadFileCount.value = job.totalCount
+    uploadProgress.value = {
+      percent: job.percentComplete ?? 0,
+      loadedBytes: job.uploadedCount,
+      totalBytes: Math.max(job.totalCount, 1),
+      batchIndex: 1,
+      batchCount: 1,
+      phase: job.status === 'IN_PROGRESS' ? 'uploading' : 'processing',
+      uploadedCount: job.uploadedCount,
+      totalCount: job.totalCount,
+      pendingCount: job.pendingCount,
+    }
+
+    if (opts?.status)
+      uploadStatus.value = opts.status
+    if (opts?.message != null)
+      uploadMessage.value = opts.message
   }
 
   const search = async (params: PhotoSearchParams) => {
@@ -54,9 +121,52 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as PhotoSearchResults
   }
 
+  const createUploadJob = async (
+    relativePaths: string[],
+    metaDataChunk?: string,
+    applyFolderFromToPhotos = false,
+  ) => {
+    const response = await axios.post(
+      '/photos/jobs',
+      {
+        relativePaths,
+        metaDataChunk: metaDataChunk || '',
+        applyFolderFromToPhotos,
+      },
+      { headers: jsonHeaders },
+    )
+
+    return response.data as PhotoUploadJob
+  }
+
+  const fetchUploadJob = async (jobId: string) => {
+    const response = await axios.get(`/photos/jobs/${jobId}`, {
+      headers: { Accept: 'application/json' },
+    })
+
+    return response.data as PhotoUploadJob
+  }
+
+  const fetchActiveUploadJob = async () => {
+    const response = await axios.get('/photos/jobs/active', {
+      headers: { Accept: 'application/json' },
+      validateStatus: status => status === 200 || status === 204,
+    })
+
+    if (response.status === 204 || !response.data)
+      return null
+
+    return response.data as PhotoUploadJob
+  }
+
+  const cancelUploadJob = async (jobId: string) => {
+    const response = await axios.post(`/photos/jobs/${jobId}/cancel`, {}, { headers: jsonHeaders })
+
+    return response.data as PhotoUploadJob
+  }
+
   /**
    * Keep each multipart request under common front-proxy caps (often ~32MB).
-   * App nginx/Spring allow 250MB, but an outer reverse proxy may reject earlier with 413.
    */
   const UPLOAD_BATCH_MAX_FILES = 4
   const UPLOAD_BATCH_MAX_BYTES = 18 * 1024 * 1024
@@ -83,7 +193,6 @@ export const usePhotosStore = defineStore('photos', () => {
       const path = relativePaths[i] ?? file.name
       const fileBytes = file.size || 0
 
-      // Oversized single files still go alone; anything already in the batch must flush first.
       if (batchFiles.length > 0
         && (batchFiles.length >= UPLOAD_BATCH_MAX_FILES || batchBytes + fileBytes > UPLOAD_BATCH_MAX_BYTES))
         flush()
@@ -92,7 +201,6 @@ export const usePhotosStore = defineStore('photos', () => {
       batchPaths.push(path)
       batchBytes += fileBytes
 
-      // A single file at/over the batch limit should not absorb the next photo.
       if (fileBytes >= UPLOAD_BATCH_MAX_BYTES)
         flush()
     }
@@ -102,11 +210,6 @@ export const usePhotosStore = defineStore('photos', () => {
     return batches
   }
 
-  /**
-   * After the request body is fully sent, proxies often idle-timeout while the
-   * server finishes saving (ALB ~60s) and return network errors or 408/502/504.
-   * The batch is usually already saved — continue so later batches still run.
-   */
   const isLikelyPostUploadDrop = (error: unknown) => {
     if (!error || typeof error !== 'object')
       return false
@@ -121,7 +224,6 @@ export const usePhotosStore = defineStore('photos', () => {
     if (status === 408 || status === 502 || status === 503 || status === 504)
       return true
 
-    // Axios may still expose a status-less response object for some resets.
     if (err.response && status == null)
       return true
 
@@ -137,27 +239,22 @@ export const usePhotosStore = defineStore('photos', () => {
       || message.includes('timeout')
   }
 
-  const uploadBatch = async (
+  const uploadJobBatch = async (
+    jobId: string,
     files: File[],
     relativePaths: string[],
-    metaDataChunk?: string,
-    applyFolderFromToPhotos = false,
     onBatchProgress?: (loaded: number, total: number) => void,
   ) => {
     const formData = new FormData()
 
     files.forEach(file => formData.append('files', file))
     relativePaths.forEach(path => formData.append('relativePaths', path))
-    if (metaDataChunk)
-      formData.append('metaDataChunk', metaDataChunk)
-    if (applyFolderFromToPhotos)
-      formData.append('applyFolderFromToPhotos', 'true')
 
     let bytesFullySent = false
     const fileBytesTotal = files.reduce((sum, file) => sum + (file.size || 0), 0)
 
     try {
-      const response = await axios.post('/photos/upload', formData, {
+      const response = await axios.post(`/photos/jobs/${jobId}/files`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: UPLOAD_TIMEOUT_MS,
         onUploadProgress: event => {
@@ -167,7 +264,6 @@ export const usePhotosStore = defineStore('photos', () => {
 
           const loaded = event.loaded || 0
 
-          // Multipart framing can make loaded lag file-size totals slightly.
           if ((total > 0 && loaded >= total * 0.98)
             || (fileBytesTotal > 0 && loaded >= fileBytesTotal))
             bytesFullySent = true
@@ -176,28 +272,48 @@ export const usePhotosStore = defineStore('photos', () => {
         },
       })
 
-      return response.data as Document[]
+      return response.data as PhotoUploadJob
     }
     catch (error) {
       if (bytesFullySent && isLikelyPostUploadDrop(error)) {
-        console.warn('Upload batch response dropped after bytes were sent; continuing.', error)
+        console.warn('Upload job batch response dropped after bytes were sent; continuing.', error)
 
-        return []
+        return await fetchUploadJob(jobId)
       }
 
       throw error
     }
   }
 
-  const runUpload = async (
+  const filterPendingLocalFiles = (
     files: File[],
     relativePaths: string[],
-    metaDataChunk?: string,
-    applyFolderFromToPhotos = false,
-    onProgress?: (progress: PhotoUploadProgress) => void,
+    pendingPaths: string[] | undefined,
+  ) => {
+    if (!pendingPaths?.length)
+      return { files: [] as File[], relativePaths: [] as string[] }
+
+    const pendingSet = new Set(pendingPaths.map(path => path.replace(/^\/+/, '')))
+    const outFiles: File[] = []
+    const outPaths: string[] = []
+
+    for (let i = 0; i < files.length; i++) {
+      const path = (relativePaths[i] ?? files[i].name).replace(/^\/+/, '')
+      if (pendingSet.has(path)) {
+        outFiles.push(files[i])
+        outPaths.push(path)
+      }
+    }
+
+    return { files: outFiles, relativePaths: outPaths }
+  }
+
+  const runJobUpload = async (
+    jobId: string,
+    files: File[],
+    relativePaths: string[],
   ) => {
     const batches = buildUploadBatches(files, relativePaths)
-    const uploaded: Document[] = []
 
     const batchByteTotals = batches.map(batch =>
       batch.files.reduce((sum, file) => sum + (file.size || 0), 0),
@@ -205,30 +321,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
     const totalBytes = batchByteTotals.reduce((sum, size) => sum + size, 0) || 1
     let completedBytes = 0
-    let assumedSavedAfterAbort = 0
-
-    const emit = (
-      loadedInBatch: number,
-      batchTotal: number,
-      batchIndex: number,
-      phase: PhotoUploadProgress['phase'],
-    ) => {
-      if (!onProgress)
-        return
-
-      const cappedLoaded = Math.min(Math.max(loadedInBatch, 0), batchTotal || loadedInBatch)
-      const loadedBytes = Math.min(completedBytes + cappedLoaded, totalBytes)
-      const percent = Math.min(100, Math.round((loadedBytes / totalBytes) * 100))
-
-      onProgress({
-        percent,
-        loadedBytes,
-        totalBytes,
-        batchIndex,
-        batchCount: batches.length,
-        phase,
-      })
-    }
+    let latestJob: PhotoUploadJob | null = activeJob.value
 
     const auth = useAuthStore()
 
@@ -236,51 +329,86 @@ export const usePhotosStore = defineStore('photos', () => {
       const batch = batches[i]
       const batchTotal = batchByteTotals[i] || 1
 
-      // Access tokens expire (~1h); long folder uploads outlive a single JWT.
       await auth.refreshSession()
 
-      emit(0, batchTotal, i + 1, 'uploading')
-
-      const batchResult = await uploadBatch(
+      const jobAfterBatch = await uploadJobBatch(
+        jobId,
         batch.files,
         batch.relativePaths,
-        metaDataChunk,
-        applyFolderFromToPhotos,
         (loaded, total) => {
           const effectiveTotal = total > 0 ? total : batchTotal
-          if (loaded >= effectiveTotal)
-            emit(effectiveTotal, effectiveTotal, i + 1, 'processing')
-          else
-            emit(loaded, effectiveTotal, i + 1, 'uploading')
+          const capped = Math.min(Math.max(loaded, 0), effectiveTotal)
+          const basePercent = latestJob?.percentComplete ?? 0
+          const batchShare = batches.length ? (100 - basePercent) / batches.length : 0
+          const batchPercent = effectiveTotal > 0 ? (capped / effectiveTotal) * batchShare : 0
+
+          uploadProgress.value = {
+            percent: Math.min(99, Math.round(basePercent + (i * batchShare) + batchPercent)),
+            loadedBytes: Math.min(completedBytes + capped, totalBytes),
+            totalBytes,
+            batchIndex: i + 1,
+            batchCount: batches.length,
+            phase: loaded >= effectiveTotal ? 'processing' : 'uploading',
+            uploadedCount: latestJob?.uploadedCount,
+            totalCount: latestJob?.totalCount,
+            pendingCount: latestJob?.pendingCount,
+          }
         },
       )
 
+      latestJob = jobAfterBatch
+      applyJobToUi(jobAfterBatch, { status: 'uploading' })
       completedBytes += batchTotal
-      emit(0, batchTotal, i + 1, 'processing')
-      if (batchResult.length)
-        uploaded.push(...batchResult)
-      else
-        assumedSavedAfterAbort += batch.files.length
+
+      if (jobAfterBatch.status !== 'IN_PROGRESS')
+        break
     }
 
-    onProgress?.({
-      percent: 100,
-      loadedBytes: totalBytes,
-      totalBytes,
-      batchIndex: batches.length,
-      batchCount: batches.length,
-      phase: 'processing',
-    })
+    return latestJob
+  }
 
-    return {
-      uploaded,
-      assumedSavedAfterAbort,
+  const finishJobUi = (job: PhotoUploadJob | null) => {
+    stopJobPolling()
+    if (!job) {
+      uploadStatus.value = 'error'
+      uploadProgress.value = null
+      uploadMessage.value = 'Upload job was lost. Create a new upload.'
+
+      return
+    }
+
+    applyJobToUi(job)
+
+    if (job.status === 'COMPLETED') {
+      uploadStatus.value = 'success'
+      uploadProgress.value = null
+      uploadMessage.value = job.failedCount > 0
+        ? `Uploaded ${job.uploadedCount} of ${job.totalCount} photo(s) (${job.failedCount} failed).`
+        : `Uploaded ${job.uploadedCount} photo(s).`
+      persistActiveJobId(null)
+      activeJob.value = null
+    }
+    else if (job.status === 'FAILED' || job.status === 'CANCELLED') {
+      uploadStatus.value = 'error'
+      uploadProgress.value = null
+      uploadMessage.value = job.status === 'CANCELLED'
+        ? 'Upload cancelled.'
+        : `Upload failed (${job.uploadedCount} saved, ${job.failedCount} failed).`
+      persistActiveJobId(null)
+      activeJob.value = null
+    }
+    else {
+      uploadStatus.value = 'interrupted'
+      uploadMessage.value
+        = `Upload paused — ${job.uploadedCount} of ${job.totalCount} on the server. `
+          + 'Re-select the same folder here to resume; already uploaded files are skipped.'
+      startJobPolling()
     }
   }
 
   /**
-   * Starts an upload owned by the store so progress survives leaving the Upload page.
-   * Only one upload can run at a time.
+   * Creates a server job then streams pending files. Survives leaving the page;
+   * hibernate/network drops leave the job IN_PROGRESS for resume.
    */
   const startUpload = async (
     files: File[],
@@ -295,8 +423,8 @@ export const usePhotosStore = defineStore('photos', () => {
       throw new Error('Add at least one photo or folder first.')
 
     uploadStatus.value = 'uploading'
-    uploadFileCount.value = files.length
     uploadMessage.value = ''
+    uploadFileCount.value = files.length
     uploadProgress.value = {
       percent: 0,
       loadedBytes: 0,
@@ -307,33 +435,181 @@ export const usePhotosStore = defineStore('photos', () => {
     }
 
     try {
-      const result = await runUpload(
-        files,
-        relativePaths,
-        metaDataChunk,
-        applyFolderFromToPhotos,
-        progress => {
-          uploadProgress.value = progress
-        },
+      const normalizedPaths = relativePaths.map((path, index) =>
+        (path || files[index]?.name || '').replace(/^\/+/, ''),
       )
 
-      const savedCount = result.uploaded.length + result.assumedSavedAfterAbort
+      const job = await createUploadJob(normalizedPaths, metaDataChunk, applyFolderFromToPhotos)
 
-      uploadStatus.value = 'success'
-      uploadProgress.value = null
-      uploadMessage.value = result.assumedSavedAfterAbort > 0
-        ? `Uploaded about ${savedCount} photo(s). Some responses were dropped after save — re-upload the folder to fill any gaps (existing files are skipped).`
-        : `Uploaded ${result.uploaded.length} photo(s).`
+      applyJobToUi(job, { status: 'uploading' })
+      startJobPolling()
 
-      return result.uploaded
+      const pending = filterPendingLocalFiles(files, normalizedPaths, job.pendingRelativePaths)
+      if (!pending.files.length) {
+        const refreshed = await fetchUploadJob(job.id)
+
+        finishJobUi(refreshed)
+
+        return refreshed
+      }
+
+      const finalJob = await runJobUpload(job.id, pending.files, pending.relativePaths)
+      const refreshed = finalJob?.id ? await fetchUploadJob(finalJob.id) : finalJob
+
+      finishJobUi(refreshed)
+
+      return refreshed
     }
     catch (error) {
       console.error('Photo upload failed:', error)
+
+      if (activeJob.value?.id) {
+        try {
+          const job = await fetchUploadJob(activeJob.value.id)
+
+          finishJobUi(job)
+          if (uploadStatus.value === 'interrupted')
+            return job
+        }
+        catch {
+          /* fall through */
+        }
+      }
+
       uploadStatus.value = 'error'
       uploadProgress.value = null
       uploadMessage.value = photoUploadErrorMessage(error)
       throw error
     }
+  }
+
+  /** Resume an interrupted server job after the user re-selects the same folder. */
+  const resumeUpload = async (files: File[], relativePaths: string[]) => {
+    if (uploadStatus.value === 'uploading')
+      throw new Error('An upload is already in progress.')
+
+    let job = activeJob.value
+    if (!job?.id || job.status !== 'IN_PROGRESS') {
+      job = await fetchActiveUploadJob()
+      if (!job)
+        throw new Error('No active upload job to resume. Start a new upload.')
+    }
+
+    const normalizedPaths = relativePaths.map((path, index) =>
+      (path || files[index]?.name || '').replace(/^\/+/, ''),
+    )
+
+    const latest = await fetchUploadJob(job.id)
+
+    applyJobToUi(latest, { status: 'uploading', message: '' })
+    startJobPolling()
+
+    const pending = filterPendingLocalFiles(files, normalizedPaths, latest.pendingRelativePaths)
+    if (!pending.files.length) {
+      finishJobUi(latest)
+
+      return latest
+    }
+
+    try {
+      const finalJob = await runJobUpload(latest.id, pending.files, pending.relativePaths)
+      const refreshed = finalJob?.id ? await fetchUploadJob(finalJob.id) : finalJob
+
+      finishJobUi(refreshed)
+
+      return refreshed
+    }
+    catch (error) {
+      console.error('Photo upload resume failed:', error)
+      try {
+        const current = await fetchUploadJob(latest.id)
+
+        finishJobUi(current)
+        if (uploadStatus.value === 'interrupted')
+          return current
+      }
+      catch {
+        /* ignore */
+      }
+      uploadStatus.value = 'interrupted'
+      uploadMessage.value = photoUploadErrorMessage(error)
+      throw error
+    }
+  }
+
+  const refreshActiveJob = async () => {
+    try {
+      let job = await fetchActiveUploadJob()
+      if (!job) {
+        const persistedId = readPersistedJobId()
+        if (persistedId) {
+          try {
+            job = await fetchUploadJob(persistedId)
+            if (job.status !== 'IN_PROGRESS') {
+              if (uploadStatus.value === 'uploading')
+                return job
+              applyJobToUi(job)
+              finishJobUi(job)
+
+              return job
+            }
+          }
+          catch {
+            persistActiveJobId(null)
+            job = null
+          }
+        }
+      }
+
+      if (!job) {
+        if (uploadStatus.value !== 'uploading') {
+          activeJob.value = null
+          if (uploadStatus.value === 'interrupted') {
+            uploadStatus.value = 'idle'
+            uploadProgress.value = null
+          }
+        }
+
+        return null
+      }
+
+      if (uploadStatus.value === 'uploading') {
+        applyJobToUi(job, { status: 'uploading' })
+      }
+      else if (job.status === 'IN_PROGRESS') {
+        applyJobToUi(job, {
+          status: 'interrupted',
+          message:
+            `Upload paused — ${job.uploadedCount} of ${job.totalCount} on the server. `
+            + 'Re-select the same folder here to resume; already uploaded files are skipped.',
+        })
+        startJobPolling()
+      }
+      else {
+        finishJobUi(job)
+      }
+
+      return job
+    }
+    catch (error) {
+      console.warn('Failed to refresh photo upload job', error)
+
+      return null
+    }
+  }
+
+  refreshActiveJobFn = refreshActiveJob
+
+  const cancelActiveUploadJob = async () => {
+    const jobId = activeJob.value?.id || readPersistedJobId()
+    if (!jobId)
+      return null
+
+    const job = await cancelUploadJob(jobId)
+
+    finishJobUi(job)
+
+    return job
   }
 
   const createDirectory = async (directory: Document) => {
@@ -421,10 +697,15 @@ export const usePhotosStore = defineStore('photos', () => {
     uploadProgress,
     uploadMessage,
     uploadFileCount,
+    activeJob,
     isUploading,
+    hasActiveServerJob,
     clearUploadFeedback,
     search,
     startUpload,
+    resumeUpload,
+    refreshActiveJob,
+    cancelActiveUploadJob,
     createDirectory,
     listFolderPhotos,
     updateFolder,
