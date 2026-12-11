@@ -193,6 +193,20 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /** Force a Cognito token refresh and update the in-memory Bearer token. */
+  async function refreshSession(): Promise<boolean> {
+    try {
+      return await applyAmplifySession(true)
+    }
+    catch {
+      sessionValidated.value = false
+      token.value = ''
+      syncAccessTokenCookie('')
+
+      return false
+    }
+  }
+
   async function login(credentials: { userName: string; password: string }): Promise<boolean> {
     loginError.value = null
     needsNewPassword.value = false
@@ -278,6 +292,7 @@ export const useAuthStore = defineStore('auth', () => {
     clearSessionForLoginPage,
     logout,
     validateSession,
+    refreshSession,
     login,
     confirmNewPassword,
     cancelNewPassword,

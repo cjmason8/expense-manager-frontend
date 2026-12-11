@@ -22,6 +22,9 @@ export function photoUploadErrorMessage(error: unknown): string {
   if (response?.status === 413)
     return 'Upload too large for a proxy in front of the server. Photos are sent in smaller batches automatically — try again, or upload a smaller set.'
 
+  if (response?.status === 401)
+    return 'Session expired during upload. Sign in again, then re-upload the folder — existing photos are skipped.'
+
   if (response?.status === 504 || response?.status === 502)
     return 'Upload gateway timed out. Try fewer photos at once.'
 

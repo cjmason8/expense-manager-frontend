@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { computed, ref } from 'vue'
 
+import { useAuthStore } from '@/stores/authStore'
 import type { Document } from '@/types/document'
 import type { PhotoSearchParams, PhotoSearchResults } from '@/types/photo'
 import { photoUploadErrorMessage } from '@/utils/photoUploadError'
@@ -229,9 +230,14 @@ export const usePhotosStore = defineStore('photos', () => {
       })
     }
 
+    const auth = useAuthStore()
+
     for (let i = 0; i < batches.length; i++) {
       const batch = batches[i]
       const batchTotal = batchByteTotals[i] || 1
+
+      // Access tokens expire (~1h); long folder uploads outlive a single JWT.
+      await auth.refreshSession()
 
       emit(0, batchTotal, i + 1, 'uploading')
 
