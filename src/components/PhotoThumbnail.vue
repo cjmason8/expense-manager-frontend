@@ -30,10 +30,8 @@ async function load() {
 }
 
 function clear() {
-  if (objectUrl) {
-    URL.revokeObjectURL(objectUrl)
-    objectUrl = ''
-  }
+  // Store owns cached thumbnail object URLs — do not revoke here.
+  objectUrl = ''
   src.value = ''
 }
 

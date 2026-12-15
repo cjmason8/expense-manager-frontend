@@ -627,14 +627,27 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as Document
   }
 
+  /** Shared thumbnail object URLs so grid + preview can reuse without refetch. */
+  const thumbnailObjectUrls = new Map<string, string>()
+
   /** Authenticated fetch — raw <img src> cannot send the Cognito Bearer token. */
   const getThumbnailObjectUrl = async (id: string | number) => {
+    const key = String(id)
+    const cached = thumbnailObjectUrls.get(key)
+
+    if (cached)
+      return cached
+
     const response = await axios.get(`/photos/${id}/thumbnail`, {
       responseType: 'blob',
       headers: { Accept: 'image/jpeg,image/*' },
     })
 
-    return URL.createObjectURL(response.data)
+    const url = URL.createObjectURL(response.data)
+
+    thumbnailObjectUrls.set(key, url)
+
+    return url
   }
 
   const listFolderPhotos = async (folder: Document) => {
@@ -682,14 +695,19 @@ export const usePhotosStore = defineStore('photos', () => {
         ? 'image/webp'
         : extension === 'mp4'
           ? 'video/mp4'
-          : 'image/jpeg'
+          : extension === 'mov'
+            ? 'video/quicktime'
+            : 'image/jpeg'
 
-    const response = await axios.get(`/documents/get/${id}`, {
-      responseType: 'arraybuffer',
+    // Streamed /photos/{id}/content avoids buffering the whole file in the API JVM.
+    const response = await axios.get(`/photos/${id}/content`, {
+      responseType: 'blob',
       headers: { Accept: mediaType },
     })
 
-    return new Blob([response.data], { type: mediaType })
+    return response.data instanceof Blob
+      ? response.data
+      : new Blob([response.data], { type: mediaType })
   }
 
   return {

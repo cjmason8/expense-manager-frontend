@@ -9,7 +9,9 @@ export function extensionOf(fileName?: string | null): string {
 }
 
 export function isVideoFileName(fileName?: string | null): boolean {
-  return extensionOf(fileName) === 'mp4'
+  const extension = extensionOf(fileName)
+
+  return extension === 'mp4' || extension === 'mov'
 }
 
 export function mediaContentType(fileName?: string | null): string {
@@ -20,6 +22,8 @@ export function mediaContentType(fileName?: string | null): string {
     return 'image/webp'
   if (extension === 'mp4')
     return 'video/mp4'
+  if (extension === 'mov')
+    return 'video/quicktime'
 
   return 'image/jpeg'
 }

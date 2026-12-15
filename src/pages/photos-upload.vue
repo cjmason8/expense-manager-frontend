@@ -101,7 +101,7 @@ const isSinglePhotoUpload = computed(() =>
 
 const showDateFields = computed(() => pendingCount.value > 0 && (isFolderUpload.value || isSinglePhotoUpload.value))
 
-const allowedExtensions = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4'])
+const allowedExtensions = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4', 'mov'])
 
 function extensionOf(name: string) {
   const dot = name.lastIndexOf('.')
@@ -113,7 +113,8 @@ function extensionOf(name: string) {
 
 function isAllowedMedia(file: File) {
   const type = (file.type || '').toLowerCase()
-  if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/png' || type === 'image/webp' || type === 'video/mp4')
+  if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/png' || type === 'image/webp'
+    || type === 'video/mp4' || type === 'video/quicktime')
     return true
 
   return allowedExtensions.has(extensionOf(file.name))
@@ -133,7 +134,7 @@ async function addFiles(files: PendingUpload[]) {
   if (rejected.length > 0) {
     const names = rejected.map(item => item.relativePath || item.file.name)
 
-    errorMessage.value = `${rejected.length} file(s) skipped (only JPEG, PNG, WebP, and MP4 are supported): ${names.join(', ')}`
+    errorMessage.value = `${rejected.length} file(s) skipped (only JPEG, PNG, WebP, MP4, and MOV are supported): ${names.join(', ')}`
   }
   else {
     errorMessage.value = ''
@@ -444,7 +445,7 @@ function goBack() {
             Drag and drop photos, videos, or a folder here
           </div>
           <div class="text-caption text-medium-emphasis mb-4">
-            JPEG, PNG, WebP, and MP4
+            JPEG, PNG, WebP, MP4, and MOV
           </div>
           <div class="d-flex flex-wrap gap-2 justify-center">
             <VBtn
@@ -464,7 +465,7 @@ function goBack() {
             ref="fileInput"
             class="d-none"
             type="file"
-            accept="image/jpeg,image/png,image/webp,video/mp4,.jpg,.jpeg,.png,.webp,.mp4"
+            accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.jpg,.jpeg,.png,.webp,.mp4,.mov"
             multiple
             @change="onFileInputChange"
           >

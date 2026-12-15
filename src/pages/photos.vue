@@ -44,9 +44,19 @@ const folderPhotos = ref<Document[]>([])
 const folderVideos = ref<Document[]>([])
 const selectedPhoto = ref<Document | null>(null)
 const photoPreviewUrl = ref('')
+
+/** True when photoPreviewUrl is an object URL we created (must revoke). */
+const photoPreviewOwned = ref(false)
+const photoLoadingFull = ref(false)
+const photoZoom = ref(1)
 const photoReturnView = ref<PhotosView>('results')
 const downloading = ref(false)
 const selectedIsVideo = computed(() => isVideoFileName(selectedPhoto.value?.fileName))
+
+const PHOTO_ZOOM_MIN = 0.5
+const PHOTO_ZOOM_MAX = 4
+const PHOTO_ZOOM_STEP = 0.25
+const photoZoomPercent = computed(() => `${Math.round(photoZoom.value * 100)}%`)
 
 const editFolderDialog = ref(false)
 const editFolderSaving = ref(false)
@@ -88,10 +98,33 @@ function syncSearchParams() {
 }
 
 function clearPhotoPreview() {
-  if (photoPreviewUrl.value) {
+  if (photoPreviewUrl.value && photoPreviewOwned.value)
     URL.revokeObjectURL(photoPreviewUrl.value)
-    photoPreviewUrl.value = ''
-  }
+
+  photoPreviewUrl.value = ''
+  photoPreviewOwned.value = false
+  photoLoadingFull.value = false
+  photoZoom.value = 1
+}
+
+function setPhotoPreview(url: string, owned: boolean) {
+  if (photoPreviewUrl.value && photoPreviewOwned.value && photoPreviewUrl.value !== url)
+    URL.revokeObjectURL(photoPreviewUrl.value)
+
+  photoPreviewUrl.value = url
+  photoPreviewOwned.value = owned
+}
+
+function zoomIn() {
+  photoZoom.value = Math.min(PHOTO_ZOOM_MAX, Math.round((photoZoom.value + PHOTO_ZOOM_STEP) * 100) / 100)
+}
+
+function zoomOut() {
+  photoZoom.value = Math.max(PHOTO_ZOOM_MIN, Math.round((photoZoom.value - PHOTO_ZOOM_STEP) * 100) / 100)
+}
+
+function resetZoom() {
+  photoZoom.value = 1
 }
 
 async function runSearch() {
@@ -178,24 +211,47 @@ async function openFolder(folder: Document) {
 }
 
 async function openPhoto(photo: Document, returnTo: PhotosView) {
-  loading.value = true
   errorMessage.value = ''
   clearPhotoPreview()
+  selectedPhoto.value = photo
+  photoReturnView.value = returnTo
+  view.value = 'photo'
+  photoLoadingFull.value = true
+
+  const isVideo = isVideoFileName(photo.fileName)
+
+  // Start full download immediately; show thumbnail in parallel when available.
+  const fullPromise = photosStore.getPhotoBlob(photo.id, photo.fileName || 'photo.jpg')
+
+  if (!isVideo && photo.id != null) {
+    try {
+      const thumbUrl = await photosStore.getThumbnailObjectUrl(photo.id)
+      if (selectedPhoto.value?.id === photo.id && photoLoadingFull.value)
+        setPhotoPreview(thumbUrl, false)
+    }
+    catch {
+      // Full image load below is the source of truth.
+    }
+  }
+
   try {
-    selectedPhoto.value = photo
-    photoReturnView.value = returnTo
+    const blob = await fullPromise
+    if (selectedPhoto.value?.id !== photo.id)
+      return
 
-    const blob = await photosStore.getPhotoBlob(photo.id, photo.fileName || 'photo.jpg')
-
-    photoPreviewUrl.value = URL.createObjectURL(blob)
-    view.value = 'photo'
+    setPhotoPreview(URL.createObjectURL(blob), true)
   }
   catch (error) {
     console.error('Failed to open photo:', error)
-    errorMessage.value = isVideoFileName(photo.fileName) ? 'Could not open video.' : 'Could not open photo.'
+    if (selectedPhoto.value?.id === photo.id) {
+      errorMessage.value = isVideo ? 'Could not open video.' : 'Could not open photo.'
+      if (!photoPreviewUrl.value)
+        clearPhotoPreview()
+    }
   }
   finally {
-    loading.value = false
+    if (selectedPhoto.value?.id === photo.id)
+      photoLoadingFull.value = false
   }
 }
 
@@ -371,7 +427,7 @@ function backFromPhoto() {
 }
 
 async function downloadPhoto() {
-  if (!selectedPhoto.value?.id || !selectedPhoto.value.fileName || !photoPreviewUrl.value)
+  if (!selectedPhoto.value?.id || !selectedPhoto.value.fileName || !photoPreviewUrl.value || photoLoadingFull.value)
     return
 
   downloading.value = true
@@ -740,10 +796,35 @@ onBeforeUnmount(() => {
       <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
         <span>{{ selectedPhoto?.fileName }}</span>
         <div class="d-flex flex-wrap gap-2">
+          <template v-if="!selectedIsVideo">
+            <VBtn
+              variant="tonal"
+              icon="ri-zoom-out-line"
+              :disabled="photoZoom <= PHOTO_ZOOM_MIN"
+              aria-label="Zoom out"
+              @click="zoomOut"
+            />
+            <VBtn
+              variant="text"
+              class="px-2"
+              :disabled="photoZoom === 1"
+              @click="resetZoom"
+            >
+              {{ photoZoomPercent }}
+            </VBtn>
+            <VBtn
+              variant="tonal"
+              icon="ri-zoom-in-line"
+              :disabled="photoZoom >= PHOTO_ZOOM_MAX"
+              aria-label="Zoom in"
+              @click="zoomIn"
+            />
+          </template>
           <VBtn
             color="primary"
             prepend-icon="ri-download-line"
             :loading="downloading"
+            :disabled="photoLoadingFull || !photoPreviewUrl"
             @click="downloadPhoto"
           >
             Download
@@ -753,7 +834,7 @@ onBeforeUnmount(() => {
             variant="tonal"
             prepend-icon="ri-delete-bin-line"
             :loading="deletingPhoto"
-            :disabled="loading || downloading"
+            :disabled="loading || downloading || photoLoadingFull"
             @click="deleteSelectedPhoto"
           >
             Delete
@@ -775,14 +856,21 @@ onBeforeUnmount(() => {
           {{ photoDateLabel(selectedPhoto?.metaDataChunk) }}
         </div>
         <div
-          v-if="loading"
-          class="text-medium-emphasis"
+          v-if="photoLoadingFull"
+          class="text-caption text-medium-emphasis mb-2"
         >
-          Loading…
+          {{ photoPreviewUrl ? 'Loading full resolution…' : 'Loading…' }}
         </div>
         <div
-          v-else
+          v-if="errorMessage && view === 'photo'"
+          class="text-error mb-2"
+        >
+          {{ errorMessage }}
+        </div>
+        <div
+          v-if="photoPreviewUrl || photoLoadingFull"
           class="photo-preview"
+          :class="{ 'photo-preview--zoomed': !selectedIsVideo && photoZoom !== 1 }"
         >
           <video
             v-if="photoPreviewUrl && selectedIsVideo"
@@ -796,6 +884,13 @@ onBeforeUnmount(() => {
             :src="photoPreviewUrl"
             :alt="selectedPhoto?.fileName || 'Photo'"
             class="photo-preview__image"
+            :style="photoZoom === 1
+              ? undefined
+              : {
+                maxWidth: `${photoZoom * 100}%`,
+                width: `${photoZoom * 100}%`,
+                maxHeight: 'none',
+              }"
           >
         </div>
       </VCardText>
@@ -991,7 +1086,14 @@ onBeforeUnmount(() => {
 .photo-preview {
   display: flex;
   justify-content: center;
+  align-items: flex-start;
   width: 100%;
+  max-height: min(75vh, 960px);
+  overflow: auto;
+}
+
+.photo-preview--zoomed {
+  cursor: grab;
 }
 
 .photo-preview__image,
