@@ -220,31 +220,50 @@ async function openPhoto(photo: Document, returnTo: PhotosView) {
 
   const isVideo = isVideoFileName(photo.fileName)
 
-  // Start full download immediately; show thumbnail in parallel when available.
-  const fullPromise = photosStore.getPhotoBlob(photo.id, photo.fileName || 'photo.jpg')
+  if (isVideo) {
+    try {
+      const blob = await photosStore.getPhotoBlob(photo.id, photo.fileName || 'video.mp4')
+      if (selectedPhoto.value?.id !== photo.id)
+        return
 
-  if (!isVideo && photo.id != null) {
+      setPhotoPreview(URL.createObjectURL(blob), true)
+    }
+    catch (error) {
+      console.error('Failed to open video:', error)
+      if (selectedPhoto.value?.id === photo.id)
+        errorMessage.value = 'Could not open video.'
+    }
+    finally {
+      if (selectedPhoto.value?.id === photo.id)
+        photoLoadingFull.value = false
+    }
+
+    return
+  }
+
+  // Photos: thumb instantly, then screen-sized preview (not the multi‑MB original).
+  if (photo.id != null) {
     try {
       const thumbUrl = await photosStore.getThumbnailObjectUrl(photo.id)
       if (selectedPhoto.value?.id === photo.id && photoLoadingFull.value)
         setPhotoPreview(thumbUrl, false)
     }
     catch {
-      // Full image load below is the source of truth.
+      // Preview load below is the source of truth.
     }
   }
 
   try {
-    const blob = await fullPromise
+    const previewUrl = await photosStore.getPreviewObjectUrl(photo.id)
     if (selectedPhoto.value?.id !== photo.id)
       return
 
-    setPhotoPreview(URL.createObjectURL(blob), true)
+    setPhotoPreview(previewUrl, false)
   }
   catch (error) {
     console.error('Failed to open photo:', error)
     if (selectedPhoto.value?.id === photo.id) {
-      errorMessage.value = isVideo ? 'Could not open video.' : 'Could not open photo.'
+      errorMessage.value = 'Could not open photo.'
       if (!photoPreviewUrl.value)
         clearPhotoPreview()
     }
@@ -427,16 +446,27 @@ function backFromPhoto() {
 }
 
 async function downloadPhoto() {
-  if (!selectedPhoto.value?.id || !selectedPhoto.value.fileName || !photoPreviewUrl.value || photoLoadingFull.value)
+  if (!selectedPhoto.value?.id || !selectedPhoto.value.fileName || downloading.value)
     return
 
   downloading.value = true
   try {
+    const blob = await photosStore.getPhotoBlob(
+      selectedPhoto.value.id,
+      selectedPhoto.value.fileName,
+    )
+
+    const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
 
-    link.href = photoPreviewUrl.value
+    link.href = url
     link.download = selectedPhoto.value.fileName
     link.click()
+    URL.revokeObjectURL(url)
+  }
+  catch (error) {
+    console.error('Failed to download photo:', error)
+    errorMessage.value = selectedIsVideo.value ? 'Could not download video.' : 'Could not download photo.'
   }
   finally {
     downloading.value = false
@@ -824,7 +854,7 @@ onBeforeUnmount(() => {
             color="primary"
             prepend-icon="ri-download-line"
             :loading="downloading"
-            :disabled="photoLoadingFull || !photoPreviewUrl"
+            :disabled="!selectedPhoto?.id"
             @click="downloadPhoto"
           >
             Download
@@ -834,7 +864,7 @@ onBeforeUnmount(() => {
             variant="tonal"
             prepend-icon="ri-delete-bin-line"
             :loading="deletingPhoto"
-            :disabled="loading || downloading || photoLoadingFull"
+            :disabled="loading || downloading"
             @click="deleteSelectedPhoto"
           >
             Delete
@@ -859,7 +889,7 @@ onBeforeUnmount(() => {
           v-if="photoLoadingFull"
           class="text-caption text-medium-emphasis mb-2"
         >
-          {{ photoPreviewUrl ? 'Loading full resolution…' : 'Loading…' }}
+          {{ photoPreviewUrl ? 'Loading sharper preview…' : 'Loading…' }}
         </div>
         <div
           v-if="errorMessage && view === 'photo'"

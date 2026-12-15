@@ -627,8 +627,9 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as Document
   }
 
-  /** Shared thumbnail object URLs so grid + preview can reuse without refetch. */
+  /** Shared object URLs so grid + viewer can reuse without refetch. */
   const thumbnailObjectUrls = new Map<string, string>()
+  const previewObjectUrls = new Map<string, string>()
 
   /** Authenticated fetch — raw <img src> cannot send the Cognito Bearer token. */
   const getThumbnailObjectUrl = async (id: string | number) => {
@@ -646,6 +647,26 @@ export const usePhotosStore = defineStore('photos', () => {
     const url = URL.createObjectURL(response.data)
 
     thumbnailObjectUrls.set(key, url)
+
+    return url
+  }
+
+  /** Screen-sized JPEG for viewing (not the original camera file). */
+  const getPreviewObjectUrl = async (id: string | number) => {
+    const key = String(id)
+    const cached = previewObjectUrls.get(key)
+
+    if (cached)
+      return cached
+
+    const response = await axios.get(`/photos/${id}/preview`, {
+      responseType: 'blob',
+      headers: { Accept: 'image/jpeg,image/*' },
+    })
+
+    const url = URL.createObjectURL(response.data)
+
+    previewObjectUrls.set(key, url)
 
     return url
   }
@@ -731,5 +752,6 @@ export const usePhotosStore = defineStore('photos', () => {
     deletePhoto,
     getPhotoBlob,
     getThumbnailObjectUrl,
+    getPreviewObjectUrl,
   }
 })
