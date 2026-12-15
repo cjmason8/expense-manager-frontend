@@ -5,6 +5,7 @@ export interface PhotoSearchParams {
   metaDataChunk: string
   startDateString: string
   endDateString: string
+  fileTypes?: string[]
 }
 
 export interface PhotoSearchResults {

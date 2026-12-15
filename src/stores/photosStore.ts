@@ -114,6 +114,7 @@ export const usePhotosStore = defineStore('photos', () => {
         metaDataChunk: params.metaDataChunk || '',
         startDateString: params.startDateString || '',
         endDateString: params.endDateString || '',
+        fileTypes: params.fileTypes?.length ? params.fileTypes : [],
       },
       { headers: jsonHeaders },
     )

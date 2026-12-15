@@ -23,6 +23,7 @@ const searchParams = ref<PhotoSearchParams>({
   metaDataChunk: '',
   startDateString: '',
   endDateString: '',
+  fileTypes: [],
 })
 
 const extraMetaDataChunk = ref('')
@@ -31,7 +32,17 @@ const searchToDate = ref<Date | null>(null)
 const places = ref<string[]>([])
 const photoName = ref('')
 const people = ref<string[]>([])
+const searchFileTypes = ref<string[]>([])
 const searchMetadataKey = ref(0)
+
+const FILE_TYPE_OPTIONS = [
+  { title: 'JPEG', value: 'jpeg' },
+  { title: 'PNG', value: 'png' },
+  { title: 'WebP', value: 'webp' },
+  { title: 'MP4', value: 'mp4' },
+  { title: 'MOV', value: 'mov' },
+]
+
 const folders = ref<Document[]>([])
 const photos = ref<Document[]>([])
 const videos = ref<Document[]>([])
@@ -95,6 +106,7 @@ function syncSearchParams() {
     name: photoName.value,
     people: people.value,
   })
+  searchParams.value.fileTypes = [...searchFileTypes.value]
 }
 
 function clearPhotoPreview() {
@@ -161,6 +173,7 @@ function clearSearch() {
     metaDataChunk: '',
     startDateString: '',
     endDateString: '',
+    fileTypes: [],
   }
   extraMetaDataChunk.value = ''
   searchFromDate.value = null
@@ -168,6 +181,7 @@ function clearSearch() {
   places.value = []
   photoName.value = ''
   people.value = []
+  searchFileTypes.value = []
   searchMetadataKey.value += 1
   runSearch()
 }
@@ -517,6 +531,21 @@ onBeforeUnmount(() => {
               clearable
               hide-details
               @keyup.enter="runSearch"
+            />
+          </VCol>
+          <VCol
+            cols="12"
+            md="6"
+          >
+            <VSelect
+              v-model="searchFileTypes"
+              :items="FILE_TYPE_OPTIONS"
+              label="Type"
+              multiple
+              chips
+              closable-chips
+              clearable
+              hide-details
             />
           </VCol>
         </VRow>
