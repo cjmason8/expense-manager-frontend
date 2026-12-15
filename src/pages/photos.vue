@@ -200,10 +200,23 @@ function goUpload() {
 
 function axiosErrorMessage(error: unknown, fallback: string) {
   if (error && typeof error === 'object' && 'response' in error) {
-    const response = (error as { response?: { data?: { errorName?: string; message?: string }; status?: number } }).response
-    const named = response?.data?.errorName || response?.data?.message
-    if (named)
-      return named
+    const response = (error as {
+      response?: {
+        data?: { errorName?: string; message?: string } | string
+        status?: number
+      }
+    }).response
+
+    const data = response?.data
+    if (typeof data === 'string' && data.trim())
+      return data.trim()
+
+    if (data && typeof data === 'object') {
+      const named = data.errorName || data.message
+      if (named)
+        return named
+    }
+
     if (response?.status)
       return `${fallback} (HTTP ${response.status})`
   }
@@ -253,7 +266,7 @@ async function openPhoto(photo: Document, returnTo: PhotosView) {
     catch (error) {
       console.error('Failed to open video:', error)
       if (selectedPhoto.value?.id === photo.id)
-        errorMessage.value = 'Could not open video.'
+        errorMessage.value = axiosErrorMessage(error, 'Could not open video.')
     }
     finally {
       if (selectedPhoto.value?.id === photo.id)
@@ -926,7 +939,9 @@ onBeforeUnmount(() => {
           v-if="photoLoadingFull"
           class="text-caption text-medium-emphasis mb-2"
         >
-          {{ photoPreviewUrl ? 'Loading sharper preview…' : 'Loading…' }}
+          {{ selectedIsVideo
+            ? 'Preparing video for browser playback (first open of a MOV can take a minute)…'
+            : (photoPreviewUrl ? 'Loading sharper preview…' : 'Loading…') }}
         </div>
         <div
           v-if="errorMessage && view === 'photo'"
