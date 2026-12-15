@@ -139,6 +139,14 @@ function resetZoom() {
   photoZoom.value = 1
 }
 
+function onVideoPlaybackError() {
+  if (!selectedIsVideo.value)
+    return
+
+  errorMessage.value
+    = 'This video could not be played in the browser (common for some MOV/HEVC files). You can still download it.'
+}
+
 async function runSearch() {
   loading.value = true
   errorMessage.value = ''
@@ -236,7 +244,7 @@ async function openPhoto(photo: Document, returnTo: PhotosView) {
 
   if (isVideo) {
     try {
-      const blob = await photosStore.getPhotoBlob(photo.id, photo.fileName || 'video.mp4')
+      const blob = await photosStore.getVideoPlaybackBlob(photo.id)
       if (selectedPhoto.value?.id !== photo.id)
         return
 
@@ -937,6 +945,8 @@ onBeforeUnmount(() => {
             class="photo-preview__video"
             controls
             playsinline
+            preload="metadata"
+            @error="onVideoPlaybackError"
           />
           <img
             v-else-if="photoPreviewUrl"

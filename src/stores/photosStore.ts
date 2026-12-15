@@ -711,15 +711,13 @@ export const usePhotosStore = defineStore('photos', () => {
   const getPhotoBlob = async (id: string | number, fileName: string) => {
     const extension = fileName.split('.').pop()?.toLowerCase()
 
-    const mediaType = extension === 'png'
-      ? 'image/png'
-      : extension === 'webp'
-        ? 'image/webp'
-        : extension === 'mp4'
-          ? 'video/mp4'
-          : extension === 'mov'
-            ? 'video/quicktime'
-            : 'image/jpeg'
+    let mediaType = 'image/jpeg'
+    if (extension === 'png')
+      mediaType = 'image/png'
+    else if (extension === 'webp')
+      mediaType = 'image/webp'
+    else if (extension === 'mp4' || extension === 'mov')
+      mediaType = 'video/mp4'
 
     // Streamed /photos/{id}/content avoids buffering the whole file in the API JVM.
     const response = await axios.get(`/photos/${id}/content`, {
@@ -727,9 +725,32 @@ export const usePhotosStore = defineStore('photos', () => {
       headers: { Accept: mediaType },
     })
 
-    return response.data instanceof Blob
+    const blob = response.data instanceof Blob
       ? response.data
       : new Blob([response.data], { type: mediaType })
+
+    // Ensure object-URL playback uses a Chromium-friendly MIME (esp. for .mov).
+    if (blob.type !== mediaType)
+      return new Blob([blob], { type: mediaType })
+
+    return blob
+  }
+
+  /** Browser playback (MOV may be remuxed to MP4 server-side when ffmpeg is available). */
+  const getVideoPlaybackBlob = async (id: string | number) => {
+    const response = await axios.get(`/photos/${id}/playback`, {
+      responseType: 'blob',
+      headers: { Accept: 'video/mp4' },
+    })
+
+    const blob = response.data instanceof Blob
+      ? response.data
+      : new Blob([response.data], { type: 'video/mp4' })
+
+    if (blob.type !== 'video/mp4')
+      return new Blob([blob], { type: 'video/mp4' })
+
+    return blob
   }
 
   return {
@@ -752,6 +773,7 @@ export const usePhotosStore = defineStore('photos', () => {
     deleteFolder,
     deletePhoto,
     getPhotoBlob,
+    getVideoPlaybackBlob,
     getThumbnailObjectUrl,
     getPreviewObjectUrl,
   }

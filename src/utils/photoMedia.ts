@@ -20,10 +20,10 @@ export function mediaContentType(fileName?: string | null): string {
     return 'image/png'
   if (extension === 'webp')
     return 'image/webp'
-  if (extension === 'mp4')
+
+  // Chromium often refuses video/quicktime; H.264 MOV usually plays as video/mp4.
+  if (extension === 'mp4' || extension === 'mov')
     return 'video/mp4'
-  if (extension === 'mov')
-    return 'video/quicktime'
 
   return 'image/jpeg'
 }
