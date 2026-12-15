@@ -37,7 +37,6 @@ const photos = ref<Document[]>([])
 const videos = ref<Document[]>([])
 const loading = ref(false)
 const errorMessage = ref('')
-const showingRecentUploads = ref(true)
 
 const view = ref<PhotosView>('results')
 const selectedFolder = ref<Document | null>(null)
@@ -88,18 +87,6 @@ function syncSearchParams() {
   })
 }
 
-function hasActiveSearch() {
-  return Boolean(
-    searchParams.value.keyWords.trim()
-    || searchParams.value.metaDataChunk.trim()
-    || searchParams.value.startDateString
-    || searchParams.value.endDateString
-    || places.value.length
-    || photoName.value.trim()
-    || people.value.length,
-  )
-}
-
 function clearPhotoPreview() {
   if (photoPreviewUrl.value) {
     URL.revokeObjectURL(photoPreviewUrl.value)
@@ -111,7 +98,6 @@ async function runSearch() {
   loading.value = true
   errorMessage.value = ''
   syncSearchParams()
-  showingRecentUploads.value = !hasActiveSearch()
   view.value = 'results'
   selectedFolder.value = null
   folderPhotos.value = []
@@ -311,6 +297,7 @@ async function deleteSelectedFolder() {
   const label = photoDisplayName(selectedFolder.value.fileName, selectedFolder.value.metaDataChunk)
     || selectedFolder.value.fileName
     || 'this folder'
+
   const confirmed = confirm(
     `Are you sure you want to delete folder "${label}"? This will also delete all photos and videos in this folder.`,
   )
@@ -525,47 +512,54 @@ onBeforeUnmount(() => {
 
     <VCard v-if="view === 'results'">
       <VCardTitle>
-        {{ showingRecentUploads ? 'Recent uploads' : 'Results' }}
+        Results
       </VCardTitle>
       <VCardText>
         <div
           v-if="loading"
           class="text-medium-emphasis"
         >
-          {{ showingRecentUploads ? 'Loading…' : 'Searching…' }}
+          Loading…
         </div>
         <div
           v-else-if="folders.length === 0 && photos.length === 0 && videos.length === 0"
           class="text-medium-emphasis"
         >
-          {{ showingRecentUploads ? 'No uploads yet.' : 'No folders, photos, or videos matched.' }}
+          No folders, photos, or videos found.
         </div>
         <template v-else>
           <div
             v-if="folders.length"
             class="mb-6"
           >
-            <h3
-              v-if="!showingRecentUploads"
-              class="text-h6 mb-3"
-            >
+            <h3 class="text-h6 mb-3">
               Folders
             </h3>
-            <VList lines="two">
-              <div
+            <div class="photo-results-grid">
+              <button
                 v-for="folder in folders"
                 :key="String(folder.id)"
+                type="button"
+                class="photo-folder-tile"
                 :title="folder.fileName || undefined"
+                @click="openFolder(folder)"
               >
-                <VListItem
-                  :title="photoDisplayName(folder.fileName, folder.metaDataChunk)"
-                  :subtitle="photoDateLabel(folder.metaDataChunk) || undefined"
-                  prepend-icon="ri-folder-line"
-                  class="photo-result-item"
-                  @click="openFolder(folder)"
+                <VIcon
+                  icon="ri-folder-line"
+                  size="28"
+                  class="mb-1"
                 />
-              </div>
-            </VList>
+                <div class="photo-folder-tile__name">
+                  {{ photoDisplayName(folder.fileName, folder.metaDataChunk) }}
+                </div>
+                <div
+                  v-if="photoDateLabel(folder.metaDataChunk)"
+                  class="photo-folder-tile__date"
+                >
+                  {{ photoDateLabel(folder.metaDataChunk) }}
+                </div>
+              </button>
+            </div>
           </div>
 
           <div
@@ -575,7 +569,7 @@ onBeforeUnmount(() => {
             <h3 class="text-h6 mb-3">
               Photos
             </h3>
-            <div class="photo-thumb-grid">
+            <div class="photo-results-grid">
               <button
                 v-for="photo in photos"
                 :key="String(photo.id)"
@@ -602,7 +596,7 @@ onBeforeUnmount(() => {
             <h3 class="text-h6 mb-3">
               Videos
             </h3>
-            <div class="photo-thumb-grid">
+            <div class="photo-results-grid">
               <button
                 v-for="video in videos"
                 :key="String(video.id)"
@@ -687,7 +681,7 @@ onBeforeUnmount(() => {
             <h3 class="text-h6 mb-3">
               Photos
             </h3>
-            <div class="photo-thumb-grid">
+            <div class="photo-results-grid">
               <button
                 v-for="photo in folderPhotos"
                 :key="String(photo.id)"
@@ -714,7 +708,7 @@ onBeforeUnmount(() => {
             <h3 class="text-h6 mb-3">
               Videos
             </h3>
-            <div class="photo-thumb-grid">
+            <div class="photo-results-grid">
               <button
                 v-for="video in folderVideos"
                 :key="String(video.id)"
@@ -922,19 +916,45 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.photo-result-item {
-  cursor: pointer;
+.photo-results-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 
-.photo-thumb-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-  gap: 8px;
+.photo-folder-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 88px;
+  padding: 12px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.photo-folder-tile__name {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.photo-folder-tile__date {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  opacity: 0.7;
 }
 
 .photo-thumb {
   width: 100%;
-  max-width: 88px;
   padding: 0;
   border: 0;
   background: transparent;
