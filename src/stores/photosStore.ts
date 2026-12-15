@@ -747,7 +747,7 @@ export const usePhotosStore = defineStore('photos', () => {
       },
 
       // Bust sticky browser caches of older silent playback MP4s.
-      params: { v: 'playback-c' },
+      params: { v: 'playback-d' },
     })
 
     const blob = response.data instanceof Blob
