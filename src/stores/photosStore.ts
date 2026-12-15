@@ -740,7 +740,14 @@ export const usePhotosStore = defineStore('photos', () => {
   const getVideoPlaybackBlob = async (id: string | number) => {
     const response = await axios.get(`/photos/${id}/playback`, {
       responseType: 'blob',
-      headers: { Accept: 'video/mp4' },
+      headers: {
+        'Accept': 'video/mp4',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+      },
+
+      // Bust sticky browser caches of older silent playback MP4s.
+      params: { v: 'playback-c' },
     })
 
     const blob = response.data instanceof Blob
