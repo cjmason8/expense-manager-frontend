@@ -650,6 +650,11 @@ export const usePhotosStore = defineStore('photos', () => {
 
       if (uploadStatus.value === 'uploading') {
         applyJobToUi(job, { status: 'uploading' })
+
+        // Google share imports (and any server-driven job) complete on the
+        // server while the UI is still "uploading" — finish when the job ends.
+        if (job.status !== 'IN_PROGRESS')
+          finishJobUi(job)
       }
       else if (job.status === 'IN_PROGRESS') {
         applyJobToUi(job, {

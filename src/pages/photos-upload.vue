@@ -871,7 +871,7 @@ function goBack() {
             </template>
           </span>
           <VBtn
-            v-if="hasActiveServerJob && !isUploading"
+            v-if="hasActiveServerJob"
             size="small"
             variant="text"
             color="error"
