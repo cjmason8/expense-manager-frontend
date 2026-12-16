@@ -80,10 +80,11 @@ const places = ref<string[]>([])
 const photoName = ref('')
 const people = ref<string[]>([])
 
-/** Existing album to upload into; empty string = new album from dropped folder name. */
-const targetFolderName = ref('')
+/** Album folder name: pick existing or type a new name (required for Google import). */
+const targetFolderName = ref<string | { title?: string; value?: string } | null>('')
 const albumFolders = ref<Document[]>([])
 const albumsLoading = ref(false)
+const googleShareUrl = ref('')
 
 /** EXIF-derived From/To used to detect whether the user edited folder dates. */
 const exifFolderDateBaseline = ref<{ from: string; to: string } | null>(null)
@@ -92,19 +93,45 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const folderInput = ref<HTMLInputElement | null>(null)
 
 const pendingCount = computed(() => pending.value.length)
-const uploadingIntoExisting = computed(() => Boolean(String(targetFolderName.value || '').trim()))
+const googleShareUrlTrimmed = computed(() => String(googleShareUrl.value || '').trim())
+const hasGoogleShare = computed(() => Boolean(googleShareUrlTrimmed.value))
+
+const destinationFolderName = computed(() => {
+  const raw = targetFolderName.value
+  if (raw && typeof raw === 'object')
+    return String(raw.value || raw.title || '').trim()
+
+  return String(raw || '').trim()
+})
+
+const uploadingIntoExisting = computed(() => {
+  const name = destinationFolderName.value
+  if (!name)
+    return false
+
+  return albumFolders.value.some(folder => folder.fileName === name)
+})
 
 const isFolderUpload = computed(() =>
-  uploadingIntoExisting.value || pending.value.some(item => item.relativePath.includes('/')),
+  hasGoogleShare.value
+  || uploadingIntoExisting.value
+  || Boolean(destinationFolderName.value)
+  || pending.value.some(item => item.relativePath.includes('/')),
 )
 
 const isSinglePhotoUpload = computed(() =>
-  !uploadingIntoExisting.value
+  !hasGoogleShare.value
+  && !uploadingIntoExisting.value
+  && !destinationFolderName.value
   && pending.value.length === 1
   && !pending.value[0].relativePath.includes('/'),
 )
 
-const showDateFields = computed(() => pendingCount.value > 0 && (isFolderUpload.value || isSinglePhotoUpload.value))
+const showMetadataFields = computed(() => pendingCount.value > 0 || hasGoogleShare.value)
+
+const showDateFields = computed(() =>
+  showMetadataFields.value && (isFolderUpload.value || isSinglePhotoUpload.value),
+)
 
 const albumOptions = computed(() =>
   albumFolders.value.map(folder => ({
@@ -403,9 +430,59 @@ function buildUploadMetaDataChunk() {
   return mergePhotoStaticMetadata(metaDataChunk.value, fields)
 }
 
+async function importFromGoogleShare() {
+  if (isUploading.value) {
+    errorMessage.value = 'An upload is already in progress. You can leave this page and come back to check progress.'
+
+    return
+  }
+
+  const shareUrl = googleShareUrlTrimmed.value
+  if (!shareUrl) {
+    errorMessage.value = 'Paste a Google Photos share link first.'
+
+    return
+  }
+
+  const folderName = destinationFolderName.value
+  if (!folderName) {
+    errorMessage.value = 'Choose or type an album folder name for the Google Photos import.'
+
+    return
+  }
+
+  const chunk = buildUploadMetaDataChunk()
+  const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
+
+  googleShareUrl.value = ''
+  metaDataChunk.value = ''
+  clearStaticMetadata()
+  metadataKey.value += 1
+  errorMessage.value = ''
+  photosStore.clearUploadFeedback()
+
+  try {
+    await photosStore.startGoogleShareImport(
+      shareUrl,
+      folderName,
+      chunk || undefined,
+      applyFolderFromToPhotos,
+    )
+  }
+  catch {
+    // Error message is kept on the store for when the user returns.
+  }
+}
+
 async function upload() {
   if (isUploading.value) {
     errorMessage.value = 'An upload is already in progress. You can leave this page and come back to check progress.'
+
+    return
+  }
+
+  if (hasGoogleShare.value && !pending.value.length) {
+    await importFromGoogleShare()
 
     return
   }
@@ -417,7 +494,7 @@ async function upload() {
   }
 
   const files = pending.value.map(item => item.file)
-  const destination = String(targetFolderName.value || '').trim()
+  const destination = destinationFolderName.value
 
   const relativePaths = destination
     ? remapPathsIntoFolder(pending.value.map(item => item.relativePath), destination)
@@ -426,7 +503,10 @@ async function upload() {
   const chunk = buildUploadMetaDataChunk()
   const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
   const resume = canResumeJob.value
-  const destinationForJob = destination || null
+
+  // Only pass targetFolderName when the album already exists; otherwise the
+  // path prefix (from remap or dropped folder) creates the new album.
+  const destinationForJob = uploadingIntoExisting.value ? destination : null
 
   // Clear pending files/meta so navigating away is safe; progress lives in the
   // store / job. Keep destination album selected so the UI still shows where
@@ -498,19 +578,19 @@ function goBack() {
       <VCardTitle>Destination album</VCardTitle>
       <VCardText>
         <p class="text-caption text-medium-emphasis mb-3">
-          Choose an existing album to add photos into, or leave as New album to create one from the dropped folder name.
+          Pick an existing album, or type a new folder name. Required for Google Photos import;
+          for local drops you can leave this blank to use the dropped folder name.
         </p>
-        <VAutocomplete
+        <VCombobox
           v-model="targetFolderName"
           :items="albumOptions"
           item-title="title"
           item-value="value"
           :loading="albumsLoading"
           label="Album"
-          placeholder="New album (from dropped folder)"
+          placeholder="Existing album or new folder name"
           clearable
           hide-details
-          auto-select-first
         >
           <template #item="{ props, item }">
             <VListItem
@@ -518,16 +598,53 @@ function goBack() {
               :subtitle="item.raw.subtitle"
             />
           </template>
-          <template #selection="{ item }">
-            {{ item.title }}
-          </template>
-        </VAutocomplete>
+        </VCombobox>
         <p
-          v-if="uploadingIntoExisting"
+          v-if="destinationFolderName"
           class="text-caption text-medium-emphasis mt-3 mb-0"
         >
-          Files will be saved under <strong>{{ targetFolderLabel }}</strong>.
-          Dropped folder prefixes are stripped so files go directly into this album.
+          <template v-if="uploadingIntoExisting">
+            Files will be saved under <strong>{{ targetFolderLabel }}</strong>.
+            Dropped folder prefixes are stripped so files go directly into this album.
+          </template>
+          <template v-else>
+            A new album folder <strong>{{ destinationFolderName }}</strong> will be created.
+          </template>
+        </p>
+      </VCardText>
+    </VCard>
+
+    <VCard class="mb-4">
+      <VCardTitle>Import from Google Photos</VCardTitle>
+      <VCardText>
+        <p class="text-caption text-medium-emphasis mb-3">
+          Paste a link-shared album URL (photos.app.goo.gl/… or photos.google.com/share/…).
+          Photos and videos are downloaded on the server into the destination album above.
+        </p>
+        <VTextField
+          v-model="googleShareUrl"
+          label="Google Photos share link"
+          placeholder="https://photos.app.goo.gl/…"
+          hide-details
+          clearable
+          :disabled="isUploading"
+        />
+        <div class="d-flex justify-end mt-3">
+          <VBtn
+            color="primary"
+            variant="tonal"
+            :loading="isUploading"
+            :disabled="!hasGoogleShare || !destinationFolderName || isUploading || pendingCount > 0"
+            @click="importFromGoogleShare"
+          >
+            Import from Google Photos
+          </VBtn>
+        </div>
+        <p
+          v-if="hasGoogleShare && pendingCount > 0"
+          class="text-caption text-medium-emphasis mt-2 mb-0"
+        >
+          Clear local files first — Google import and local upload are separate.
         </p>
       </VCardText>
     </VCard>
@@ -637,7 +754,7 @@ function goBack() {
       </VCardText>
     </VCard>
 
-    <template v-if="pendingCount > 0">
+    <template v-if="showMetadataFields">
       <VCard class="mb-4">
         <VCardTitle>Places, name & people</VCardTitle>
         <VCardText>

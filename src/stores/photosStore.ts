@@ -150,6 +150,64 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as PhotoUploadJob
   }
 
+  /**
+   * Server lists a Google Photos share link, creates a job, and downloads
+   * photos/videos in the background. Progress uses the same active-job polling.
+   */
+  const startGoogleShareImport = async (
+    shareUrl: string,
+    folderName: string,
+    metaDataChunk?: string,
+    applyFolderFromToPhotos = false,
+  ) => {
+    if (uploadStatus.value === 'uploading')
+      throw new Error('An upload is already in progress.')
+
+    uploadStatus.value = 'uploading'
+    uploadMessage.value = 'Listing Google Photos album…'
+    uploadFileCount.value = 0
+    uploadProgress.value = {
+      percent: 0,
+      loadedBytes: 0,
+      totalBytes: 1,
+      batchIndex: 1,
+      batchCount: 1,
+      phase: 'processing',
+    }
+
+    try {
+      const response = await axios.post(
+        '/photos/jobs/from-google-share',
+        {
+          shareUrl,
+          folderName,
+          metaDataChunk: metaDataChunk || '',
+          applyFolderFromToPhotos,
+        },
+        {
+          headers: jsonHeaders,
+
+          // Listing + probing each item can take a while on large albums.
+          timeout: 10 * 60 * 1000,
+        },
+      )
+
+      const job = response.data as PhotoUploadJob
+
+      applyJobToUi(job, { status: 'uploading' })
+      startJobPolling()
+
+      return job
+    }
+    catch (error) {
+      console.error('Google Photos import failed:', error)
+      uploadStatus.value = 'error'
+      uploadProgress.value = null
+      uploadMessage.value = photoUploadErrorMessage(error)
+      throw error
+    }
+  }
+
   const fetchUploadJob = async (jobId: string) => {
     const response = await axios.get(`/photos/jobs/${jobId}`, {
       headers: { Accept: 'application/json' },
@@ -800,6 +858,7 @@ export const usePhotosStore = defineStore('photos', () => {
     search,
     listAlbumFolders,
     startUpload,
+    startGoogleShareImport,
     resumeUpload,
     refreshActiveJob,
     cancelActiveUploadJob,
