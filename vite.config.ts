@@ -155,6 +155,7 @@ export default defineConfig({
       '/incomes': apiProxy(),
       '/donations': spaPageProxy(),
       '/entities': apiProxy(),
+
       // Photo/video folder uploads can be large and slow (S3 per file).
       '/photos': spaPageProxy(600_000),
       '/weather': apiProxy(),

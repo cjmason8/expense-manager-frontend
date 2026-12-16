@@ -54,6 +54,7 @@ export function photoDateLabel(metaDataChunk?: string | null): string {
     const fromDates = collectDateStrings((parsed as Record<string, unknown>)[PHOTO_DATE_FROM_KEY])
       .map(parseMetaDate)
       .filter((d): d is Date => d != null)
+
     const toDates = collectDateStrings((parsed as Record<string, unknown>)[PHOTO_DATE_TO_KEY])
       .map(parseMetaDate)
       .filter((d): d is Date => d != null)
@@ -64,6 +65,7 @@ export function photoDateLabel(metaDataChunk?: string | null): string {
 
     const earliest = (fromDates.length ? fromDates : all)
       .reduce((a, b) => (a.getTime() <= b.getTime() ? a : b))
+
     const latest = (toDates.length ? toDates : all)
       .reduce((a, b) => (a.getTime() >= b.getTime() ? a : b))
 

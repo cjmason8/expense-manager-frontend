@@ -89,6 +89,7 @@ const deletingSelected = ref(false)
 
 const folderMediaCount = computed(() => folderPhotos.value.length + folderVideos.value.length)
 const selectedMediaCount = computed(() => selectedMediaIds.value.length)
+
 const allFolderMediaSelected = computed(
   () => folderMediaCount.value > 0 && selectedMediaCount.value === folderMediaCount.value,
 )
@@ -828,12 +829,12 @@ onBeforeUnmount(() => {
                 :title="video.fileName"
                 @click="openPhoto(video, 'results')"
               >
-                <div class="photo-thumb__video">
-                  <VIcon
-                    icon="ri-video-line"
-                    size="28"
-                  />
-                </div>
+                <PhotoThumbnail
+                  :photo-id="video.id"
+                  :alt="video.fileName"
+                  :title="video.fileName"
+                  show-play-badge
+                />
                 <div
                   v-if="photoDateLabel(video.metaDataChunk)"
                   class="photo-thumb__date"
@@ -1012,12 +1013,12 @@ onBeforeUnmount(() => {
                     size="22"
                   />
                 </span>
-                <div class="photo-thumb__video">
-                  <VIcon
-                    icon="ri-video-line"
-                    size="28"
-                  />
-                </div>
+                <PhotoThumbnail
+                  :photo-id="video.id"
+                  :alt="video.fileName"
+                  :title="video.fileName"
+                  show-play-badge
+                />
                 <div
                   v-if="photoDateLabel(video.metaDataChunk)"
                   class="photo-thumb__date"
@@ -1302,7 +1303,7 @@ onBeforeUnmount(() => {
 }
 
 .photo-thumb--selected .photo-thumb__image,
-.photo-thumb--selected .photo-thumb__video {
+.photo-thumb--selected .photo-thumb__placeholder {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 2px;
 }
@@ -1321,17 +1322,6 @@ onBeforeUnmount(() => {
 .photo-thumb__image {
   border-radius: 4px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
-
-.photo-thumb__video {
-  aspect-ratio: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  background: rgba(var(--v-theme-on-surface), 0.08);
-  color: rgb(var(--v-theme-on-surface));
 }
 
 .photo-thumb__date {

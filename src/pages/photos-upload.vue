@@ -116,6 +116,19 @@ const albumOptions = computed(() =>
   })),
 )
 
+/** Display label for the selected destination (metadata name, not raw folder fileName). */
+const targetFolderLabel = computed(() => {
+  const selected = String(targetFolderName.value || '').trim()
+  if (!selected)
+    return ''
+
+  const folder = albumFolders.value.find(item => item.fileName === selected)
+
+  return folder
+    ? photoDisplayName(folder.fileName, folder.metaDataChunk)
+    : selected
+})
+
 async function loadAlbumFolders() {
   albumsLoading.value = true
   try {
@@ -415,11 +428,12 @@ async function upload() {
   const resume = canResumeJob.value
   const destinationForJob = destination || null
 
-  // Clear the form immediately so navigating away is safe; progress lives in the store / job.
+  // Clear pending files/meta so navigating away is safe; progress lives in the
+  // store / job. Keep destination album selected so the UI still shows where
+  // this upload is going (and the next batch can reuse it).
   pending.value = []
   metaDataChunk.value = ''
   clearStaticMetadata()
-  targetFolderName.value = ''
   metadataKey.value += 1
   errorMessage.value = ''
   if (!resume)
@@ -489,9 +503,11 @@ function goBack() {
         <VAutocomplete
           v-model="targetFolderName"
           :items="albumOptions"
+          item-title="title"
+          item-value="value"
           :loading="albumsLoading"
           label="Album"
-          placeholder="New album (from folder name)"
+          placeholder="New album (from dropped folder)"
           clearable
           hide-details
           auto-select-first
@@ -502,13 +518,16 @@ function goBack() {
               :subtitle="item.raw.subtitle"
             />
           </template>
+          <template #selection="{ item }">
+            {{ item.title }}
+          </template>
         </VAutocomplete>
         <p
           v-if="uploadingIntoExisting"
           class="text-caption text-medium-emphasis mt-3 mb-0"
         >
-          Files will be saved under <strong>{{ targetFolderName }}</strong>
-          (folder export prefixes like Photos-1-001 are stripped).
+          Files will be saved under <strong>{{ targetFolderLabel }}</strong>.
+          Dropped folder prefixes are stripped so files go directly into this album.
         </p>
       </VCardText>
     </VCard>
