@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import type { Document } from '@/types/document'
 import { usePhotosStore } from '@/stores/photosStore'
 import { toIsoDate } from '@/utils/photoDates'
 import { extractPhotoCaptureDate } from '@/utils/photoExifDate'
-import { mergePhotoStaticMetadata } from '@/utils/photoMetadata'
+import { mergePhotoStaticMetadata, photoDisplayName } from '@/utils/photoMetadata'
+import { remapPathsIntoFolder } from '@/utils/photoUploadPaths'
 
 interface PendingUpload {
   file: File
   relativePath: string
 }
 
+const route = useRoute()
 const router = useRouter()
 const photosStore = usePhotosStore()
 
@@ -70,8 +73,25 @@ function onVisibilityChange() {
     photosStore.refreshActiveJob().catch(() => {})
 }
 
+async function loadAlbumFolders() {
+  albumsLoading.value = true
+  try {
+    albumFolders.value = await photosStore.listAlbumFolders()
+    const fromQuery = typeof route.query.folder === 'string' ? route.query.folder.trim() : ''
+    if (fromQuery && albumFolders.value.some(folder => folder.fileName === fromQuery))
+      targetFolderName.value = fromQuery
+  }
+  catch (error) {
+    console.error('Failed to load album folders:', error)
+  }
+  finally {
+    albumsLoading.value = false
+  }
+}
+
 onMounted(() => {
   photosStore.refreshActiveJob().catch(() => {})
+  loadAlbumFolders().catch(() => {})
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
@@ -86,6 +106,11 @@ const places = ref<string[]>([])
 const photoName = ref('')
 const people = ref<string[]>([])
 
+/** Existing album to upload into; empty string = new album from dropped folder name. */
+const targetFolderName = ref('')
+const albumFolders = ref<Document[]>([])
+const albumsLoading = ref(false)
+
 /** EXIF-derived From/To used to detect whether the user edited folder dates. */
 const exifFolderDateBaseline = ref<{ from: string; to: string } | null>(null)
 
@@ -93,13 +118,28 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const folderInput = ref<HTMLInputElement | null>(null)
 
 const pendingCount = computed(() => pending.value.length)
-const isFolderUpload = computed(() => pending.value.some(item => item.relativePath.includes('/')))
+const uploadingIntoExisting = computed(() => Boolean(String(targetFolderName.value || '').trim()))
+const isFolderUpload = computed(() =>
+  uploadingIntoExisting.value || pending.value.some(item => item.relativePath.includes('/')),
+)
 
 const isSinglePhotoUpload = computed(() =>
-  pending.value.length === 1 && !pending.value[0].relativePath.includes('/'),
+  !uploadingIntoExisting.value
+  && pending.value.length === 1
+  && !pending.value[0].relativePath.includes('/'),
 )
 
 const showDateFields = computed(() => pendingCount.value > 0 && (isFolderUpload.value || isSinglePhotoUpload.value))
+
+const albumOptions = computed(() =>
+  albumFolders.value.map(folder => ({
+    title: photoDisplayName(folder.fileName, folder.metaDataChunk),
+    value: folder.fileName,
+    subtitle: folder.fileName !== photoDisplayName(folder.fileName, folder.metaDataChunk)
+      ? folder.fileName
+      : undefined,
+  })),
+)
 
 const allowedExtensions = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4', 'mov'])
 
@@ -362,15 +402,21 @@ async function upload() {
   }
 
   const files = pending.value.map(item => item.file)
-  const relativePaths = pending.value.map(item => item.relativePath)
+  const destination = String(targetFolderName.value || '').trim()
+  const relativePaths = destination
+    ? remapPathsIntoFolder(pending.value.map(item => item.relativePath), destination)
+    : pending.value.map(item => item.relativePath)
+
   const chunk = buildUploadMetaDataChunk()
   const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
   const resume = canResumeJob.value
+  const destinationForJob = destination || null
 
   // Clear the form immediately so navigating away is safe; progress lives in the store / job.
   pending.value = []
   metaDataChunk.value = ''
   clearStaticMetadata()
+  targetFolderName.value = ''
   metadataKey.value += 1
   errorMessage.value = ''
   if (!resume)
@@ -386,6 +432,7 @@ async function upload() {
         relativePaths,
         chunk || undefined,
         applyFolderFromToPhotos,
+        destinationForJob,
       )
     }
   }
@@ -429,6 +476,39 @@ function goBack() {
         </VBtn>
       </VCol>
     </VRow>
+
+    <VCard class="mb-4">
+      <VCardTitle>Destination album</VCardTitle>
+      <VCardText>
+        <p class="text-caption text-medium-emphasis mb-3">
+          Choose an existing album to add photos into, or leave as New album to create one from the dropped folder name.
+        </p>
+        <VAutocomplete
+          v-model="targetFolderName"
+          :items="albumOptions"
+          :loading="albumsLoading"
+          label="Album"
+          placeholder="New album (from folder name)"
+          clearable
+          hide-details
+          auto-select-first
+        >
+          <template #item="{ props, item }">
+            <VListItem
+              v-bind="props"
+              :subtitle="item.raw.subtitle"
+            />
+          </template>
+        </VAutocomplete>
+        <p
+          v-if="uploadingIntoExisting"
+          class="text-caption text-medium-emphasis mt-3 mb-0"
+        >
+          Files will be saved under <strong>{{ targetFolderName }}</strong>
+          (folder export prefixes like Photos-1-001 are stripped).
+        </p>
+      </VCardText>
+    </VCard>
 
     <VCard class="mb-4">
       <VCardTitle>Drop photos, videos, or a folder</VCardTitle>

@@ -122,10 +122,19 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as PhotoSearchResults
   }
 
+  const listAlbumFolders = async () => {
+    const response = await axios.get('/photos/albums', {
+      headers: { Accept: 'application/json' },
+    })
+
+    return (response.data ?? []) as Document[]
+  }
+
   const createUploadJob = async (
     relativePaths: string[],
     metaDataChunk?: string,
     applyFolderFromToPhotos = false,
+    targetFolderName?: string | null,
   ) => {
     const response = await axios.post(
       '/photos/jobs',
@@ -133,6 +142,7 @@ export const usePhotosStore = defineStore('photos', () => {
         relativePaths,
         metaDataChunk: metaDataChunk || '',
         applyFolderFromToPhotos,
+        targetFolderName: targetFolderName || undefined,
       },
       { headers: jsonHeaders },
     )
@@ -416,6 +426,7 @@ export const usePhotosStore = defineStore('photos', () => {
     relativePaths: string[],
     metaDataChunk?: string,
     applyFolderFromToPhotos = false,
+    targetFolderName?: string | null,
   ) => {
     if (uploadStatus.value === 'uploading')
       throw new Error('An upload is already in progress.')
@@ -440,7 +451,12 @@ export const usePhotosStore = defineStore('photos', () => {
         (path || files[index]?.name || '').replace(/^\/+/, ''),
       )
 
-      const job = await createUploadJob(normalizedPaths, metaDataChunk, applyFolderFromToPhotos)
+      const job = await createUploadJob(
+        normalizedPaths,
+        metaDataChunk,
+        applyFolderFromToPhotos,
+        targetFolderName,
+      )
 
       applyJobToUi(job, { status: 'uploading' })
       startJobPolling()
@@ -782,6 +798,7 @@ export const usePhotosStore = defineStore('photos', () => {
     hasActiveServerJob,
     clearUploadFeedback,
     search,
+    listAlbumFolders,
     startUpload,
     resumeUpload,
     refreshActiveJob,

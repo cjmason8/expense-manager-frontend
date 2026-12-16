@@ -203,8 +203,19 @@ function clearSearch() {
   runSearch()
 }
 
-function goUpload() {
-  router.push({ name: 'photos-upload' })
+function goUpload(folderName?: string) {
+  if (folderName)
+    router.push({ name: 'photos-upload', query: { folder: folderName } })
+  else
+    router.push({ name: 'photos-upload' })
+}
+
+function goUploadToSelectedFolder() {
+  const name = selectedFolder.value?.fileName?.trim()
+  if (name)
+    goUpload(name)
+  else
+    goUpload()
 }
 
 function axiosErrorMessage(error: unknown, fallback: string) {
@@ -875,6 +886,14 @@ onBeforeUnmount(() => {
               Cancel
             </VBtn>
           </template>
+          <VBtn
+            variant="tonal"
+            prepend-icon="ri-upload-2-line"
+            :disabled="selectionMode"
+            @click="goUploadToSelectedFolder"
+          >
+            Upload here
+          </VBtn>
           <VBtn
             variant="tonal"
             prepend-icon="ri-edit-line"

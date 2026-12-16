@@ -31,6 +31,7 @@ declare global {
   const clipMergesToGrid: typeof import('./src/utils/calcTable')['clipMergesToGrid']
   const cognitoLoginErrorMessage: typeof import('./src/utils/cognitoErrors')['cognitoLoginErrorMessage']
   const columnLabel: typeof import('./src/utils/calcTable')['columnLabel']
+  const commonTopLevelFolder: typeof import('./src/utils/photoUploadPaths')['commonTopLevelFolder']
   const computed: typeof import('vue')['computed']
   const computedAsync: typeof import('@vueuse/core')['computedAsync']
   const computedEager: typeof import('@vueuse/core')['computedEager']
@@ -170,6 +171,8 @@ declare global {
   const refWithControl: typeof import('@vueuse/core')['refWithControl']
   const regexValidator: typeof import('./src/@core/utils/validators')['regexValidator']
   const registerPlugins: typeof import('./src/@core/utils/plugins')['registerPlugins']
+  const remapPathIntoFolder: typeof import('./src/utils/photoUploadPaths')['remapPathIntoFolder']
+  const remapPathsIntoFolder: typeof import('./src/utils/photoUploadPaths')['remapPathsIntoFolder']
   const removeLastColumn: typeof import('./src/utils/calcTable')['removeLastColumn']
   const removeLastRow: typeof import('./src/utils/calcTable')['removeLastRow']
   const removeLegacyCalcTablesFromMetadata: typeof import('./src/utils/calcTable')['removeLegacyCalcTablesFromMetadata']
@@ -450,6 +453,7 @@ declare module 'vue' {
     readonly clipMergesToGrid: UnwrapRef<typeof import('./src/utils/calcTable')['clipMergesToGrid']>
     readonly cognitoLoginErrorMessage: UnwrapRef<typeof import('./src/utils/cognitoErrors')['cognitoLoginErrorMessage']>
     readonly columnLabel: UnwrapRef<typeof import('./src/utils/calcTable')['columnLabel']>
+    readonly commonTopLevelFolder: UnwrapRef<typeof import('./src/utils/photoUploadPaths')['commonTopLevelFolder']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly computedAsync: UnwrapRef<typeof import('@vueuse/core')['computedAsync']>
     readonly computedEager: UnwrapRef<typeof import('@vueuse/core')['computedEager']>
@@ -588,6 +592,8 @@ declare module 'vue' {
     readonly refWithControl: UnwrapRef<typeof import('@vueuse/core')['refWithControl']>
     readonly regexValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['regexValidator']>
     readonly registerPlugins: UnwrapRef<typeof import('./src/@core/utils/plugins')['registerPlugins']>
+    readonly remapPathIntoFolder: UnwrapRef<typeof import('./src/utils/photoUploadPaths')['remapPathIntoFolder']>
+    readonly remapPathsIntoFolder: UnwrapRef<typeof import('./src/utils/photoUploadPaths')['remapPathsIntoFolder']>
     readonly removeLastColumn: UnwrapRef<typeof import('./src/utils/calcTable')['removeLastColumn']>
     readonly removeLastRow: UnwrapRef<typeof import('./src/utils/calcTable')['removeLastRow']>
     readonly removeLegacyCalcTablesFromMetadata: UnwrapRef<typeof import('./src/utils/calcTable')['removeLegacyCalcTablesFromMetadata']>
