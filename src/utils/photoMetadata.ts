@@ -1,6 +1,45 @@
 import { isValid, parseISO } from 'date-fns'
 import { PHOTO_DATE_FROM_KEY, PHOTO_DATE_TO_KEY, mergePhotoDatesIntoChunk } from '@/utils/photoDates'
 
+function collectDateStrings(value: unknown): string[] {
+  if (typeof value === 'string' && value.trim())
+    return [value.trim()]
+  if (Array.isArray(value))
+    return value.flatMap(item => collectDateStrings(item)).filter(Boolean)
+
+  return []
+}
+
+function parseMetaDate(raw: string): Date | null {
+  const isoDay = raw.includes('T') || raw.includes(' ') ? raw.slice(0, 10) : raw
+  const parsed = parseISO(isoDay)
+  if (isValid(parsed))
+    return parsed
+  if (/^\d{4}$/.test(isoDay)) {
+    const yearOnly = parseISO(`${isoDay}-01-01`)
+
+    return isValid(yearOnly) ? yearOnly : null
+  }
+
+  return null
+}
+
+function earliestDate(value: unknown): Date | null {
+  const dates = collectDateStrings(value).map(parseMetaDate).filter((d): d is Date => d != null)
+  if (!dates.length)
+    return null
+
+  return dates.reduce((a, b) => (a.getTime() <= b.getTime() ? a : b))
+}
+
+function latestDate(value: unknown): Date | null {
+  const dates = collectDateStrings(value).map(parseMetaDate).filter((d): d is Date => d != null)
+  if (!dates.length)
+    return null
+
+  return dates.reduce((a, b) => (a.getTime() >= b.getTime() ? a : b))
+}
+
 export const PHOTO_PLACE_KEY = 'place'
 export const PHOTO_NAME_KEY = 'name'
 export const PHOTO_PERSON_KEY = 'person'
@@ -103,24 +142,14 @@ function writeStringList(base: Record<string, unknown>, key: string, values: str
     base[key] = items
 }
 
-function parseIsoDate(value: unknown): Date | null {
-  const raw = firstString(value)
-  if (!raw)
-    return null
-
-  const parsed = parseISO(raw)
-
-  return isValid(parsed) ? parsed : null
-}
-
 /** Split a stored metaDataChunk into form fields + leftover freeform JSON. */
 export function parsePhotoStaticMetadata(chunk?: string | null): ParsedPhotoStaticMetadata {
   const base = parseChunk(chunk)
   const places = parseStringList(base[PHOTO_PLACE_KEY])
   const name = firstString(base[PHOTO_NAME_KEY])
   const people = parseStringList(base[PHOTO_PERSON_KEY])
-  const dateFrom = parseIsoDate(base[PHOTO_DATE_FROM_KEY])
-  const dateTo = parseIsoDate(base[PHOTO_DATE_TO_KEY])
+  const dateFrom = earliestDate(base[PHOTO_DATE_FROM_KEY]) ?? earliestDate(base[PHOTO_DATE_TO_KEY])
+  const dateTo = latestDate(base[PHOTO_DATE_TO_KEY]) ?? latestDate(base[PHOTO_DATE_FROM_KEY])
 
   const extra: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(base)) {

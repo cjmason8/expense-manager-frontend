@@ -11,21 +11,34 @@ export function toIsoDate(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
-function firstString(value: unknown): string | null {
+function collectDateStrings(value: unknown): string[] {
   if (typeof value === 'string' && value.trim())
-    return value.trim()
-  if (Array.isArray(value) && value.length > 0)
-    return firstString(value[0])
+    return [value.trim()]
+  if (Array.isArray(value)) {
+    return value
+      .flatMap(item => collectDateStrings(item))
+      .filter(Boolean)
+  }
+
+  return []
+}
+
+function parseMetaDate(raw: string): Date | null {
+  const isoDay = raw.includes('T') || raw.includes(' ') ? raw.slice(0, 10) : raw
+  const parsed = parseISO(isoDay)
+  if (isValid(parsed))
+    return parsed
+  if (/^\d{4}$/.test(isoDay)) {
+    const yearOnly = parseISO(`${isoDay}-01-01`)
+
+    return isValid(yearOnly) ? yearOnly : null
+  }
 
   return null
 }
 
-function formatDisplayDate(iso: string): string | null {
-  const parsed = parseISO(iso)
-  if (!isValid(parsed))
-    return null
-
-  return format(parsed, 'dd/MM/yyyy')
+function formatDisplayDate(date: Date): string {
+  return format(date, 'dd/MM/yyyy')
 }
 
 /** Compact label: single day, or from–to range from photo metadata. */
@@ -38,23 +51,33 @@ export function photoDateLabel(metaDataChunk?: string | null): string {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       return ''
 
-    const fromRaw = firstString((parsed as Record<string, unknown>)[PHOTO_DATE_FROM_KEY])
-    const toRaw = firstString((parsed as Record<string, unknown>)[PHOTO_DATE_TO_KEY])
-    const from = fromRaw ? formatDisplayDate(fromRaw) : null
-    const to = toRaw ? formatDisplayDate(toRaw) : null
+    const fromDates = collectDateStrings((parsed as Record<string, unknown>)[PHOTO_DATE_FROM_KEY])
+      .map(parseMetaDate)
+      .filter((d): d is Date => d != null)
+    const toDates = collectDateStrings((parsed as Record<string, unknown>)[PHOTO_DATE_TO_KEY])
+      .map(parseMetaDate)
+      .filter((d): d is Date => d != null)
 
-    if (from && to && from !== to)
+    const all = [...fromDates, ...toDates]
+    if (all.length === 0)
+      return ''
+
+    const earliest = (fromDates.length ? fromDates : all)
+      .reduce((a, b) => (a.getTime() <= b.getTime() ? a : b))
+    const latest = (toDates.length ? toDates : all)
+      .reduce((a, b) => (a.getTime() >= b.getTime() ? a : b))
+
+    const from = formatDisplayDate(earliest)
+    const to = formatDisplayDate(latest)
+
+    if (from !== to)
       return `${from} – ${to}`
-    if (from)
-      return from
-    if (to)
-      return to
+
+    return from
   }
   catch {
     return ''
   }
-
-  return ''
 }
 
 export function mergePhotoDatesIntoChunk(
