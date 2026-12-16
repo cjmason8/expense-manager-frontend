@@ -73,32 +73,6 @@ function onVisibilityChange() {
     photosStore.refreshActiveJob().catch(() => {})
 }
 
-async function loadAlbumFolders() {
-  albumsLoading.value = true
-  try {
-    albumFolders.value = await photosStore.listAlbumFolders()
-    const fromQuery = typeof route.query.folder === 'string' ? route.query.folder.trim() : ''
-    if (fromQuery && albumFolders.value.some(folder => folder.fileName === fromQuery))
-      targetFolderName.value = fromQuery
-  }
-  catch (error) {
-    console.error('Failed to load album folders:', error)
-  }
-  finally {
-    albumsLoading.value = false
-  }
-}
-
-onMounted(() => {
-  photosStore.refreshActiveJob().catch(() => {})
-  loadAlbumFolders().catch(() => {})
-  document.addEventListener('visibilitychange', onVisibilityChange)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-})
-
 const folderFromDate = ref<Date | null>(null)
 const folderToDate = ref<Date | null>(null)
 const singlePhotoDate = ref<Date | null>(null)
@@ -119,6 +93,7 @@ const folderInput = ref<HTMLInputElement | null>(null)
 
 const pendingCount = computed(() => pending.value.length)
 const uploadingIntoExisting = computed(() => Boolean(String(targetFolderName.value || '').trim()))
+
 const isFolderUpload = computed(() =>
   uploadingIntoExisting.value || pending.value.some(item => item.relativePath.includes('/')),
 )
@@ -140,6 +115,33 @@ const albumOptions = computed(() =>
       : undefined,
   })),
 )
+
+async function loadAlbumFolders() {
+  albumsLoading.value = true
+  try {
+    albumFolders.value = await photosStore.listAlbumFolders()
+
+    const fromQuery = typeof route.query.folder === 'string' ? route.query.folder.trim() : ''
+    if (fromQuery && albumFolders.value.some(folder => folder.fileName === fromQuery))
+      targetFolderName.value = fromQuery
+  }
+  catch (error) {
+    console.error('Failed to load album folders:', error)
+  }
+  finally {
+    albumsLoading.value = false
+  }
+}
+
+onMounted(() => {
+  photosStore.refreshActiveJob().catch(() => {})
+  loadAlbumFolders().catch(() => {})
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
 
 const allowedExtensions = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4', 'mov'])
 
@@ -403,6 +405,7 @@ async function upload() {
 
   const files = pending.value.map(item => item.file)
   const destination = String(targetFolderName.value || '').trim()
+
   const relativePaths = destination
     ? remapPathsIntoFolder(pending.value.map(item => item.relativePath), destination)
     : pending.value.map(item => item.relativePath)
