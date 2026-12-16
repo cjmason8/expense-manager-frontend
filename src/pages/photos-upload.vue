@@ -104,6 +104,11 @@ const destinationFolderName = computed(() => {
   return String(raw || '').trim()
 })
 
+/** Album folder for Google import: destination field, else the Name metadata. */
+const googleImportFolderName = computed(() =>
+  destinationFolderName.value || String(photoName.value || '').trim(),
+)
+
 const uploadingIntoExisting = computed(() => {
   const name = destinationFolderName.value
   if (!name)
@@ -437,6 +442,12 @@ async function importFromGoogleShare() {
     return
   }
 
+  if (pending.value.length > 0) {
+    errorMessage.value = 'Clear local files below first — Google import and local upload are separate.'
+
+    return
+  }
+
   const shareUrl = googleShareUrlTrimmed.value
   if (!shareUrl) {
     errorMessage.value = 'Paste a Google Photos share link first.'
@@ -444,12 +455,16 @@ async function importFromGoogleShare() {
     return
   }
 
-  const folderName = destinationFolderName.value
+  const folderName = googleImportFolderName.value
   if (!folderName) {
-    errorMessage.value = 'Choose or type an album folder name for the Google Photos import.'
+    errorMessage.value = 'Choose or type an album folder name above, or enter a Name below.'
 
     return
   }
+
+  // Keep Name in sync with the folder when the user only filled Name.
+  if (!String(photoName.value || '').trim())
+    photoName.value = folderName
 
   const chunk = buildUploadMetaDataChunk()
   const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
@@ -586,6 +601,7 @@ function goBack() {
           :items="albumOptions"
           item-title="title"
           item-value="value"
+          :return-object="false"
           :loading="albumsLoading"
           label="Album"
           placeholder="Existing album or new folder name"
@@ -619,7 +635,7 @@ function goBack() {
       <VCardText>
         <p class="text-caption text-medium-emphasis mb-3">
           Paste a link-shared album URL (photos.app.goo.gl/… or photos.google.com/share/…).
-          Photos and videos are downloaded on the server into the destination album above.
+          Photos and videos go into the album above, or into a new folder named from the Name field below.
         </p>
         <VTextField
           v-model="googleShareUrl"
@@ -628,24 +644,29 @@ function goBack() {
           hide-details
           clearable
           :disabled="isUploading"
+          class="mb-3"
         />
-        <div class="d-flex justify-end mt-3">
+        <div class="d-flex align-center justify-space-between flex-wrap gap-2">
+          <p class="text-caption text-medium-emphasis mb-0">
+            <template v-if="pendingCount > 0">
+              Clear local files below first.
+            </template>
+            <template v-else-if="googleImportFolderName">
+              Will save under <strong>{{ googleImportFolderName }}</strong>
+            </template>
+            <template v-else-if="hasGoogleShare">
+              Set Album above or Name below.
+            </template>
+          </p>
           <VBtn
             color="primary"
-            variant="tonal"
             :loading="isUploading"
-            :disabled="!hasGoogleShare || !destinationFolderName || isUploading || pendingCount > 0"
+            :disabled="isUploading || pendingCount > 0 || !hasGoogleShare || !googleImportFolderName"
             @click="importFromGoogleShare"
           >
             Import from Google Photos
           </VBtn>
         </div>
-        <p
-          v-if="hasGoogleShare && pendingCount > 0"
-          class="text-caption text-medium-emphasis mt-2 mb-0"
-        >
-          Clear local files first — Google import and local upload are separate.
-        </p>
       </VCardText>
     </VCard>
 
