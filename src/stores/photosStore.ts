@@ -39,8 +39,27 @@ export const usePhotosStore = defineStore('photos', () => {
     Boolean(activeJob.value && activeJob.value.status === 'IN_PROGRESS'),
   )
 
+  /** Show Cancel during listing/upload, interrupted jobs, or any active server job. */
+  const canCancelUpload = computed(() =>
+    isUploading.value
+    || uploadStatus.value === 'interrupted'
+    || hasActiveServerJob.value,
+  )
+
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let refreshActiveJobFn: (() => Promise<PhotoUploadJob | null>) | null = null
+  let uploadAbortController: AbortController | null = null
+
+  const beginUploadAbortScope = () => {
+    uploadAbortController?.abort()
+    uploadAbortController = new AbortController()
+
+    return uploadAbortController.signal
+  }
+
+  const clearUploadAbortScope = () => {
+    uploadAbortController = null
+  }
 
   const clearUploadFeedback = () => {
     if (uploadStatus.value === 'uploading')
@@ -163,6 +182,8 @@ export const usePhotosStore = defineStore('photos', () => {
     if (uploadStatus.value === 'uploading')
       throw new Error('An upload is already in progress.')
 
+    const signal = beginUploadAbortScope()
+
     uploadStatus.value = 'uploading'
     uploadMessage.value = 'Listing Google Photos album…'
     uploadFileCount.value = 0
@@ -186,6 +207,7 @@ export const usePhotosStore = defineStore('photos', () => {
         },
         {
           headers: jsonHeaders,
+          signal,
 
           // Listing + probing each item can take a while on large albums.
           timeout: 10 * 60 * 1000,
@@ -194,12 +216,24 @@ export const usePhotosStore = defineStore('photos', () => {
 
       const job = response.data as PhotoUploadJob
 
+      clearUploadAbortScope()
       applyJobToUi(job, { status: 'uploading' })
       startJobPolling()
 
       return job
     }
     catch (error) {
+      clearUploadAbortScope()
+      if ((error as { code?: string; name?: string })?.code === 'ERR_CANCELED'
+        || (error as { name?: string })?.name === 'CanceledError') {
+        uploadStatus.value = 'idle'
+        uploadProgress.value = null
+        uploadMessage.value = 'Import cancelled.'
+        activeJob.value = null
+
+        return null
+      }
+
       console.error('Google Photos import failed:', error)
       uploadStatus.value = 'error'
       uploadProgress.value = null
@@ -681,9 +715,19 @@ export const usePhotosStore = defineStore('photos', () => {
   refreshActiveJobFn = refreshActiveJob
 
   const cancelActiveUploadJob = async () => {
+    uploadAbortController?.abort()
+    clearUploadAbortScope()
+
     const jobId = activeJob.value?.id || readPersistedJobId()
-    if (!jobId)
+    if (!jobId) {
+      stopJobPolling()
+      uploadStatus.value = 'idle'
+      uploadProgress.value = null
+      uploadMessage.value = 'Import cancelled.'
+      activeJob.value = null
+
       return null
+    }
 
     const job = await cancelUploadJob(jobId)
 
@@ -859,6 +903,7 @@ export const usePhotosStore = defineStore('photos', () => {
     activeJob,
     isUploading,
     hasActiveServerJob,
+    canCancelUpload,
     clearUploadFeedback,
     search,
     listAlbumFolders,

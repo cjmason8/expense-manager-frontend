@@ -25,6 +25,7 @@ const {
   uploadMessage,
   activeJob,
   hasActiveServerJob,
+  canCancelUpload,
 } = storeToRefs(photosStore)
 
 const pending = ref<PendingUpload[]>([])
@@ -842,7 +843,17 @@ function goBack() {
       v-if="showJobProgressCard && uploadProgress"
       class="mb-4"
     >
-      <VCardTitle>{{ uploadProgressLabel }}</VCardTitle>
+      <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
+        <span>{{ uploadProgressLabel }}</span>
+        <VBtn
+          v-if="canCancelUpload"
+          color="error"
+          variant="tonal"
+          @click="cancelJob"
+        >
+          Cancel
+        </VBtn>
+      </VCardTitle>
       <VCardText>
         <p class="text-caption text-medium-emphasis mb-3">
           <template v-if="isUploading">
@@ -860,25 +871,14 @@ function goBack() {
           height="10"
           rounded
         />
-        <div class="d-flex align-center justify-space-between flex-wrap gap-2 text-caption text-medium-emphasis mt-2">
-          <span>
-            {{ uploadProgress.percent }}%
-            <template v-if="uploadProgress.uploadedCount != null && uploadProgress.totalCount != null">
-              · {{ uploadProgress.uploadedCount }} / {{ uploadProgress.totalCount }} on server
-            </template>
-            <template v-else-if="uploadProgress.batchCount > 1">
-              · batch {{ uploadProgress.batchIndex }} of {{ uploadProgress.batchCount }}
-            </template>
-          </span>
-          <VBtn
-            v-if="hasActiveServerJob"
-            size="small"
-            variant="text"
-            color="error"
-            @click="cancelJob"
-          >
-            Cancel job
-          </VBtn>
+        <div class="text-caption text-medium-emphasis mt-2">
+          {{ uploadProgress.percent }}%
+          <template v-if="uploadProgress.uploadedCount != null && uploadProgress.totalCount != null">
+            · {{ uploadProgress.uploadedCount }} / {{ uploadProgress.totalCount }} on server
+          </template>
+          <template v-else-if="uploadProgress.batchCount > 1">
+            · batch {{ uploadProgress.batchIndex }} of {{ uploadProgress.batchCount }}
+          </template>
         </div>
       </VCardText>
     </VCard>
