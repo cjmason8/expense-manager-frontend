@@ -655,8 +655,9 @@ export const usePhotosStore = defineStore('photos', () => {
           try {
             job = await fetchUploadJob(persistedId)
             if (job.status !== 'IN_PROGRESS') {
-              if (uploadStatus.value === 'uploading')
-                return job
+              // Job finished on the server (common for Google imports). Always
+              // clear the uploading UI — do not return early while status is
+              // still "uploading" or the progress bar sticks forever.
               applyJobToUi(job)
               finishJobUi(job)
 
