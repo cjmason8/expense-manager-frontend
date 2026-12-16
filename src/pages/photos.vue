@@ -83,6 +83,15 @@ const editApplyFromToPhotos = ref(false)
 const editDateBaseline = ref<{ from: string; to: string } | null>(null)
 const deletingFolder = ref(false)
 const deletingPhoto = ref(false)
+const selectionMode = ref(false)
+const selectedMediaIds = ref<string[]>([])
+const deletingSelected = ref(false)
+
+const folderMediaCount = computed(() => folderPhotos.value.length + folderVideos.value.length)
+const selectedMediaCount = computed(() => selectedMediaIds.value.length)
+const allFolderMediaSelected = computed(
+  () => folderMediaCount.value > 0 && selectedMediaCount.value === folderMediaCount.value,
+)
 
 const editDatesChanged = computed(() => {
   if (!editDateBaseline.value)
@@ -224,9 +233,75 @@ function axiosErrorMessage(error: unknown, fallback: string) {
   return fallback
 }
 
+function clearMediaSelection() {
+  selectionMode.value = false
+  selectedMediaIds.value = []
+}
+
+function isMediaSelected(id: string | number | undefined | null) {
+  return id != null && selectedMediaIds.value.includes(String(id))
+}
+
+function toggleMediaSelected(id: string | number) {
+  const key = String(id)
+  if (selectedMediaIds.value.includes(key))
+    selectedMediaIds.value = selectedMediaIds.value.filter(item => item !== key)
+  else
+    selectedMediaIds.value = [...selectedMediaIds.value, key]
+}
+
+function selectAllFolderMedia() {
+  selectedMediaIds.value = [
+    ...folderPhotos.value.map(item => String(item.id)),
+    ...folderVideos.value.map(item => String(item.id)),
+  ].filter(Boolean)
+}
+
+function onFolderMediaClick(media: Document) {
+  if (selectionMode.value) {
+    if (media.id != null)
+      toggleMediaSelected(media.id)
+
+    return
+  }
+
+  openPhoto(media, 'folder')
+}
+
+async function deleteSelectedMedia() {
+  if (!selectedMediaIds.value.length || deletingSelected.value)
+    return
+
+  const count = selectedMediaIds.value.length
+  const confirmed = confirm(`Are you sure you want to delete ${count} selected item${count === 1 ? '' : 's'}?`)
+
+  if (!confirmed)
+    return
+
+  deletingSelected.value = true
+  errorMessage.value = ''
+  try {
+    const ids = [...selectedMediaIds.value]
+
+    await photosStore.deletePhotos(ids)
+    for (const id of ids)
+      removeMediaFromLists(id)
+
+    clearMediaSelection()
+  }
+  catch (error) {
+    console.error('Failed to delete selected media:', error)
+    errorMessage.value = axiosErrorMessage(error, 'Could not delete selected items.')
+  }
+  finally {
+    deletingSelected.value = false
+  }
+}
+
 async function openFolder(folder: Document) {
   loading.value = true
   errorMessage.value = ''
+  clearMediaSelection()
   try {
     selectedFolder.value = folder
 
@@ -315,6 +390,7 @@ function backToResults() {
   folderVideos.value = []
   selectedPhoto.value = null
   clearPhotoPreview()
+  clearMediaSelection()
   editFolderDialog.value = false
   view.value = 'results'
 }
@@ -765,8 +841,44 @@ onBeforeUnmount(() => {
         <span :title="selectedFolder?.fileName || undefined">{{ photoDisplayName(selectedFolder?.fileName, selectedFolder?.metaDataChunk) }}</span>
         <div class="d-flex flex-wrap gap-2">
           <VBtn
+            v-if="!selectionMode"
+            variant="tonal"
+            prepend-icon="ri-checkbox-multiple-line"
+            :disabled="loading || folderMediaCount === 0"
+            @click="selectionMode = true"
+          >
+            Select
+          </VBtn>
+          <template v-else>
+            <VBtn
+              variant="tonal"
+              :disabled="folderMediaCount === 0 || deletingSelected"
+              @click="allFolderMediaSelected ? (selectedMediaIds = []) : selectAllFolderMedia()"
+            >
+              {{ allFolderMediaSelected ? 'Clear' : 'Select all' }}
+            </VBtn>
+            <VBtn
+              color="error"
+              variant="tonal"
+              prepend-icon="ri-delete-bin-line"
+              :loading="deletingSelected"
+              :disabled="selectedMediaCount === 0 || loading"
+              @click="deleteSelectedMedia"
+            >
+              Delete{{ selectedMediaCount ? ` (${selectedMediaCount})` : '' }}
+            </VBtn>
+            <VBtn
+              variant="text"
+              :disabled="deletingSelected"
+              @click="clearMediaSelection"
+            >
+              Cancel
+            </VBtn>
+          </template>
+          <VBtn
             variant="tonal"
             prepend-icon="ri-edit-line"
+            :disabled="selectionMode"
             @click="openEditFolder"
           >
             Edit
@@ -776,10 +888,10 @@ onBeforeUnmount(() => {
             variant="tonal"
             prepend-icon="ri-delete-bin-line"
             :loading="deletingFolder"
-            :disabled="loading || editFolderSaving"
+            :disabled="loading || editFolderSaving || selectionMode"
             @click="deleteSelectedFolder"
           >
-            Delete
+            Delete folder
           </VBtn>
           <VBtn
             variant="tonal"
@@ -796,6 +908,12 @@ onBeforeUnmount(() => {
           class="text-caption text-medium-emphasis mb-3"
         >
           {{ photoDateLabel(selectedFolder?.metaDataChunk) }}
+        </div>
+        <div
+          v-if="selectionMode"
+          class="text-caption text-medium-emphasis mb-3"
+        >
+          Tap items to select them for deletion.
         </div>
         <div
           v-if="loading"
@@ -823,8 +941,19 @@ onBeforeUnmount(() => {
                 :key="String(photo.id)"
                 type="button"
                 class="photo-thumb"
-                @click="openPhoto(photo, 'folder')"
+                :class="{ 'photo-thumb--selected': isMediaSelected(photo.id) }"
+                @click="onFolderMediaClick(photo)"
               >
+                <span
+                  v-if="selectionMode"
+                  class="photo-thumb__check"
+                  aria-hidden="true"
+                >
+                  <VIcon
+                    :icon="isMediaSelected(photo.id) ? 'ri-checkbox-circle-fill' : 'ri-checkbox-blank-circle-line'"
+                    size="22"
+                  />
+                </span>
                 <PhotoThumbnail
                   :photo-id="photo.id"
                   :alt="photo.fileName"
@@ -850,9 +979,20 @@ onBeforeUnmount(() => {
                 :key="String(video.id)"
                 type="button"
                 class="photo-thumb"
+                :class="{ 'photo-thumb--selected': isMediaSelected(video.id) }"
                 :title="video.fileName"
-                @click="openPhoto(video, 'folder')"
+                @click="onFolderMediaClick(video)"
               >
+                <span
+                  v-if="selectionMode"
+                  class="photo-thumb__check"
+                  aria-hidden="true"
+                >
+                  <VIcon
+                    :icon="isMediaSelected(video.id) ? 'ri-checkbox-circle-fill' : 'ri-checkbox-blank-circle-line'"
+                    size="22"
+                  />
+                </span>
                 <div class="photo-thumb__video">
                   <VIcon
                     icon="ri-video-line"
@@ -1133,12 +1273,30 @@ onBeforeUnmount(() => {
 }
 
 .photo-thumb {
+  position: relative;
   width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   text-align: left;
   cursor: pointer;
+}
+
+.photo-thumb--selected .photo-thumb__image,
+.photo-thumb--selected .photo-thumb__video {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+
+.photo-thumb__check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  display: flex;
+  color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-surface), 0.85);
+  border-radius: 999px;
 }
 
 .photo-thumb__image {

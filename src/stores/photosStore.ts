@@ -708,6 +708,20 @@ export const usePhotosStore = defineStore('photos', () => {
     await axios.delete(`/photos/${photoId}`, { headers: jsonHeaders })
   }
 
+  const deletePhotos = async (photoIds: Array<string | number>) => {
+    const ids = photoIds.map(id => String(id)).filter(Boolean)
+    if (!ids.length)
+      return { deleted: 0 }
+
+    const response = await axios.post(
+      '/photos/delete',
+      { ids },
+      { headers: jsonHeaders },
+    )
+
+    return response.data as { result?: string; deleted?: number }
+  }
+
   const getPhotoBlob = async (id: string | number, fileName: string) => {
     const extension = fileName.split('.').pop()?.toLowerCase()
 
@@ -777,6 +791,7 @@ export const usePhotosStore = defineStore('photos', () => {
     updateFolder,
     deleteFolder,
     deletePhoto,
+    deletePhotos,
     getPhotoBlob,
     getVideoPlaybackBlob,
     getThumbnailObjectUrl,
