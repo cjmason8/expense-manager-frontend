@@ -110,6 +110,12 @@ const googleImportFolderName = computed(() =>
   destinationFolderName.value || String(photoName.value || '').trim(),
 )
 
+function albumFolderNameLooksDated(name: string) {
+  return /\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}(?:\s+\(\d+\))?$/i.test(
+    String(name || '').trim(),
+  )
+}
+
 const uploadingIntoExisting = computed(() => {
   const name = destinationFolderName.value
   if (!name)
@@ -470,6 +476,10 @@ async function importFromGoogleShare() {
   const chunk = buildUploadMetaDataChunk()
   const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
 
+  // Merge only when adding into a dated album (e.g. "… Oct 2026"). A plain
+  // colliding name creates a new dated album and renames the existing one.
+  const mergeIntoExisting = uploadingIntoExisting.value && albumFolderNameLooksDated(folderName)
+
   googleShareUrl.value = ''
   metaDataChunk.value = ''
   clearStaticMetadata()
@@ -483,6 +493,7 @@ async function importFromGoogleShare() {
       folderName,
       chunk || undefined,
       applyFolderFromToPhotos,
+      mergeIntoExisting,
     )
   }
   catch {
@@ -594,8 +605,10 @@ function goBack() {
       <VCardTitle>Destination album</VCardTitle>
       <VCardText>
         <p class="text-caption text-medium-emphasis mb-3">
-          Pick an existing album, or type a new folder name. Required for Google Photos import;
-          for local drops you can leave this blank to use the dropped folder name.
+          Pick an existing album to add into, or type a new folder name. If the name already exists
+          (or dated variants like “Camping Lerderderg May 2026”), a new album gets a month-year
+          suffix and the plain folder is renamed. For local drops you can leave this blank to use
+          the dropped folder name.
         </p>
         <VCombobox
           v-model="targetFolderName"
@@ -625,7 +638,8 @@ function goBack() {
             Dropped folder prefixes are stripped so files go directly into this album.
           </template>
           <template v-else>
-            A new album folder <strong>{{ destinationFolderName }}</strong> will be created.
+            A new album based on <strong>{{ destinationFolderName }}</strong> will be created
+            (with a month-year suffix if that name is already used).
           </template>
         </p>
       </VCardText>

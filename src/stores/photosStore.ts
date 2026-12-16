@@ -178,6 +178,7 @@ export const usePhotosStore = defineStore('photos', () => {
     folderName: string,
     metaDataChunk?: string,
     applyFolderFromToPhotos = false,
+    mergeIntoExisting = false,
   ) => {
     if (uploadStatus.value === 'uploading')
       throw new Error('An upload is already in progress.')
@@ -204,6 +205,7 @@ export const usePhotosStore = defineStore('photos', () => {
           folderName,
           metaDataChunk: metaDataChunk || '',
           applyFolderFromToPhotos,
+          mergeIntoExisting,
         },
         {
           headers: jsonHeaders,
