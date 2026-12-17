@@ -86,6 +86,7 @@ const targetFolderName = ref<string | { title?: string; value?: string } | null>
 const albumFolders = ref<Document[]>([])
 const albumsLoading = ref(false)
 const googleShareUrl = ref('')
+const oneDriveShareUrl = ref('')
 
 /** EXIF-derived From/To used to detect whether the user edited folder dates. */
 const exifFolderDateBaseline = ref<{ from: string; to: string } | null>(null)
@@ -96,6 +97,9 @@ const folderInput = ref<HTMLInputElement | null>(null)
 const pendingCount = computed(() => pending.value.length)
 const googleShareUrlTrimmed = computed(() => String(googleShareUrl.value || '').trim())
 const hasGoogleShare = computed(() => Boolean(googleShareUrlTrimmed.value))
+const oneDriveShareUrlTrimmed = computed(() => String(oneDriveShareUrl.value || '').trim())
+const hasOneDriveShare = computed(() => Boolean(oneDriveShareUrlTrimmed.value))
+const hasShareImport = computed(() => hasGoogleShare.value || hasOneDriveShare.value)
 
 const destinationFolderName = computed(() => {
   const raw = targetFolderName.value
@@ -105,8 +109,8 @@ const destinationFolderName = computed(() => {
   return String(raw || '').trim()
 })
 
-/** Album folder for Google import: destination field, else the Name metadata. */
-const googleImportFolderName = computed(() =>
+/** Album folder for share import: destination field, else the Name metadata. */
+const shareImportFolderName = computed(() =>
   destinationFolderName.value || String(photoName.value || '').trim(),
 )
 
@@ -125,21 +129,21 @@ const uploadingIntoExisting = computed(() => {
 })
 
 const isFolderUpload = computed(() =>
-  hasGoogleShare.value
+  hasShareImport.value
   || uploadingIntoExisting.value
   || Boolean(destinationFolderName.value)
   || pending.value.some(item => item.relativePath.includes('/')),
 )
 
 const isSinglePhotoUpload = computed(() =>
-  !hasGoogleShare.value
+  !hasShareImport.value
   && !uploadingIntoExisting.value
   && !destinationFolderName.value
   && pending.value.length === 1
   && !pending.value[0].relativePath.includes('/'),
 )
 
-const showMetadataFields = computed(() => pendingCount.value > 0 || hasGoogleShare.value)
+const showMetadataFields = computed(() => pendingCount.value > 0 || hasShareImport.value)
 
 const showDateFields = computed(() =>
   showMetadataFields.value && (isFolderUpload.value || isSinglePhotoUpload.value),
@@ -450,7 +454,7 @@ async function importFromGoogleShare() {
   }
 
   if (pending.value.length > 0) {
-    errorMessage.value = 'Clear local files below first — Google import and local upload are separate.'
+    errorMessage.value = 'Clear local files below first — share import and local upload are separate.'
 
     return
   }
@@ -462,7 +466,7 @@ async function importFromGoogleShare() {
     return
   }
 
-  const folderName = googleImportFolderName.value
+  const folderName = shareImportFolderName.value
   if (!folderName) {
     errorMessage.value = 'Choose or type an album folder name above, or enter a Name below.'
 
@@ -481,6 +485,7 @@ async function importFromGoogleShare() {
   const mergeIntoExisting = uploadingIntoExisting.value && albumFolderNameLooksDated(folderName)
 
   googleShareUrl.value = ''
+  oneDriveShareUrl.value = ''
   metaDataChunk.value = ''
   clearStaticMetadata()
   metadataKey.value += 1
@@ -489,6 +494,62 @@ async function importFromGoogleShare() {
 
   try {
     await photosStore.startGoogleShareImport(
+      shareUrl,
+      folderName,
+      chunk || undefined,
+      applyFolderFromToPhotos,
+      mergeIntoExisting,
+    )
+  }
+  catch {
+    // Error message is kept on the store for when the user returns.
+  }
+}
+
+async function importFromOneDriveShare() {
+  if (isUploading.value) {
+    errorMessage.value = 'An upload is already in progress. You can leave this page and come back to check progress.'
+
+    return
+  }
+
+  if (pending.value.length > 0) {
+    errorMessage.value = 'Clear local files below first — share import and local upload are separate.'
+
+    return
+  }
+
+  const shareUrl = oneDriveShareUrlTrimmed.value
+  if (!shareUrl) {
+    errorMessage.value = 'Paste a OneDrive share link first.'
+
+    return
+  }
+
+  const folderName = shareImportFolderName.value
+  if (!folderName) {
+    errorMessage.value = 'Choose or type an album folder name above, or enter a Name below.'
+
+    return
+  }
+
+  if (!String(photoName.value || '').trim())
+    photoName.value = folderName
+
+  const chunk = buildUploadMetaDataChunk()
+  const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
+  const mergeIntoExisting = uploadingIntoExisting.value && albumFolderNameLooksDated(folderName)
+
+  oneDriveShareUrl.value = ''
+  googleShareUrl.value = ''
+  metaDataChunk.value = ''
+  clearStaticMetadata()
+  metadataKey.value += 1
+  errorMessage.value = ''
+  photosStore.clearUploadFeedback()
+
+  try {
+    await photosStore.startOneDriveShareImport(
       shareUrl,
       folderName,
       chunk || undefined,
@@ -510,6 +571,12 @@ async function upload() {
 
   if (hasGoogleShare.value && !pending.value.length) {
     await importFromGoogleShare()
+
+    return
+  }
+
+  if (hasOneDriveShare.value && !pending.value.length) {
+    await importFromOneDriveShare()
 
     return
   }
@@ -658,7 +725,7 @@ function goBack() {
           placeholder="https://photos.app.goo.gl/…"
           hide-details
           clearable
-          :disabled="isUploading"
+          :disabled="isUploading || hasOneDriveShare"
           class="mb-3"
         />
         <div class="d-flex align-center justify-space-between flex-wrap gap-2">
@@ -666,8 +733,8 @@ function goBack() {
             <template v-if="pendingCount > 0">
               Clear local files below first.
             </template>
-            <template v-else-if="googleImportFolderName">
-              Will save under <strong>{{ googleImportFolderName }}</strong>
+            <template v-else-if="shareImportFolderName && hasGoogleShare">
+              Will save under <strong>{{ shareImportFolderName }}</strong>
             </template>
             <template v-else-if="hasGoogleShare">
               Set Album above or Name below.
@@ -676,10 +743,51 @@ function goBack() {
           <VBtn
             color="primary"
             :loading="isUploading"
-            :disabled="isUploading || pendingCount > 0 || !hasGoogleShare || !googleImportFolderName"
+            :disabled="isUploading || pendingCount > 0 || !hasGoogleShare || !shareImportFolderName"
             @click="importFromGoogleShare"
           >
             Import from Google Photos
+          </VBtn>
+        </div>
+      </VCardText>
+    </VCard>
+
+    <VCard class="mb-4">
+      <VCardTitle>Import from OneDrive</VCardTitle>
+      <VCardText>
+        <p class="text-caption text-medium-emphasis mb-3">
+          Paste a public folder share link (1drv.ms/f/… or onedrive.live.com). Anyone-with-the-link
+          shares only — password or specific-people links are not supported. Nested folders are kept
+          under the album.
+        </p>
+        <VTextField
+          v-model="oneDriveShareUrl"
+          label="OneDrive share link"
+          placeholder="https://1drv.ms/f/…"
+          hide-details
+          clearable
+          :disabled="isUploading || hasGoogleShare"
+          class="mb-3"
+        />
+        <div class="d-flex align-center justify-space-between flex-wrap gap-2">
+          <p class="text-caption text-medium-emphasis mb-0">
+            <template v-if="pendingCount > 0">
+              Clear local files below first.
+            </template>
+            <template v-else-if="shareImportFolderName && hasOneDriveShare">
+              Will save under <strong>{{ shareImportFolderName }}</strong>
+            </template>
+            <template v-else-if="hasOneDriveShare">
+              Set Album above or Name below.
+            </template>
+          </p>
+          <VBtn
+            color="primary"
+            :loading="isUploading"
+            :disabled="isUploading || pendingCount > 0 || !hasOneDriveShare || !shareImportFolderName"
+            @click="importFromOneDriveShare"
+          >
+            Import from OneDrive
           </VBtn>
         </div>
       </VCardText>

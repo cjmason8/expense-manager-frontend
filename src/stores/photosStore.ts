@@ -244,6 +244,79 @@ export const usePhotosStore = defineStore('photos', () => {
     }
   }
 
+  /**
+   * Server lists a public OneDrive folder share, creates a job, and downloads
+   * photos/videos in the background. Progress uses the same active-job polling.
+   */
+  const startOneDriveShareImport = async (
+    shareUrl: string,
+    folderName: string,
+    metaDataChunk?: string,
+    applyFolderFromToPhotos = false,
+    mergeIntoExisting = false,
+  ) => {
+    if (uploadStatus.value === 'uploading')
+      throw new Error('An upload is already in progress.')
+
+    const signal = beginUploadAbortScope()
+
+    uploadStatus.value = 'uploading'
+    uploadMessage.value = 'Listing OneDrive folder…'
+    uploadFileCount.value = 0
+    uploadProgress.value = {
+      percent: 0,
+      loadedBytes: 0,
+      totalBytes: 1,
+      batchIndex: 1,
+      batchCount: 1,
+      phase: 'processing',
+    }
+
+    try {
+      const response = await axios.post(
+        '/photos/jobs/from-onedrive-share',
+        {
+          shareUrl,
+          folderName,
+          metaDataChunk: metaDataChunk || '',
+          applyFolderFromToPhotos,
+          mergeIntoExisting,
+        },
+        {
+          headers: jsonHeaders,
+          signal,
+          timeout: 10 * 60 * 1000,
+        },
+      )
+
+      const job = response.data as PhotoUploadJob
+
+      clearUploadAbortScope()
+      applyJobToUi(job, { status: 'uploading' })
+      startJobPolling()
+
+      return job
+    }
+    catch (error) {
+      clearUploadAbortScope()
+      if ((error as { code?: string; name?: string })?.code === 'ERR_CANCELED'
+        || (error as { name?: string })?.name === 'CanceledError') {
+        uploadStatus.value = 'idle'
+        uploadProgress.value = null
+        uploadMessage.value = 'Import cancelled.'
+        activeJob.value = null
+
+        return null
+      }
+
+      console.error('OneDrive import failed:', error)
+      uploadStatus.value = 'error'
+      uploadProgress.value = null
+      uploadMessage.value = photoUploadErrorMessage(error)
+      throw error
+    }
+  }
+
   const fetchUploadJob = async (jobId: string) => {
     const response = await axios.get(`/photos/jobs/${jobId}`, {
       headers: { Accept: 'application/json' },
@@ -932,6 +1005,7 @@ export const usePhotosStore = defineStore('photos', () => {
     listAlbumFolders,
     startUpload,
     startGoogleShareImport,
+    startOneDriveShareImport,
     resumeUpload,
     refreshActiveJob,
     cancelActiveUploadJob,
