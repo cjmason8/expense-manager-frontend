@@ -848,6 +848,26 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as { result?: string; deleted?: number }
   }
 
+  const movePhotos = async (
+    photoIds: Array<string | number>,
+    targetFolderName: string,
+  ) => {
+    const ids = photoIds.map(id => String(id)).filter(Boolean)
+    const folderName = String(targetFolderName || '').trim()
+    if (!ids.length)
+      return { moved: 0 }
+    if (!folderName)
+      throw new Error('Destination album is required')
+
+    const response = await axios.post(
+      '/photos/move',
+      { ids, targetFolderName: folderName },
+      { headers: jsonHeaders },
+    )
+
+    return response.data as { result?: string; moved?: number }
+  }
+
   const getPhotoBlob = async (id: string | number, fileName: string) => {
     const extension = fileName.split('.').pop()?.toLowerCase()
 
@@ -921,6 +941,7 @@ export const usePhotosStore = defineStore('photos', () => {
     deleteFolder,
     deletePhoto,
     deletePhotos,
+    movePhotos,
     getPhotoBlob,
     getVideoPlaybackBlob,
     getThumbnailObjectUrl,

@@ -86,9 +86,43 @@ const deletingPhoto = ref(false)
 const selectionMode = ref(false)
 const selectedMediaIds = ref<string[]>([])
 const deletingSelected = ref(false)
+const moveDialog = ref(false)
+const movingSelected = ref(false)
+const moveError = ref('')
+const moveTargetFolderName = ref<string | { title?: string; value?: string } | null>('')
+const moveAlbumFolders = ref<Document[]>([])
+const moveAlbumsLoading = ref(false)
 
 const folderMediaCount = computed(() => folderPhotos.value.length + folderVideos.value.length)
 const selectedMediaCount = computed(() => selectedMediaIds.value.length)
+
+const moveDestinationFolderName = computed(() => {
+  const raw = moveTargetFolderName.value
+  if (raw && typeof raw === 'object')
+    return String(raw.value || raw.title || '').trim()
+
+  return String(raw || '').trim()
+})
+
+const moveAlbumOptions = computed(() =>
+  moveAlbumFolders.value
+    .filter(folder => folder.fileName !== selectedFolder.value?.fileName)
+    .map(folder => ({
+      title: photoDisplayName(folder.fileName, folder.metaDataChunk),
+      value: folder.fileName,
+      subtitle: folder.fileName !== photoDisplayName(folder.fileName, folder.metaDataChunk)
+        ? folder.fileName
+        : undefined,
+    })),
+)
+
+const moveIntoExisting = computed(() => {
+  const name = moveDestinationFolderName.value
+  if (!name)
+    return false
+
+  return moveAlbumFolders.value.some(folder => folder.fileName === name)
+})
 
 const allFolderMediaSelected = computed(
   () => folderMediaCount.value > 0 && selectedMediaCount.value === folderMediaCount.value,
@@ -248,6 +282,66 @@ function axiosErrorMessage(error: unknown, fallback: string) {
 function clearMediaSelection() {
   selectionMode.value = false
   selectedMediaIds.value = []
+  closeMoveDialog()
+}
+
+function closeMoveDialog() {
+  moveDialog.value = false
+  moveError.value = ''
+  moveTargetFolderName.value = ''
+  movingSelected.value = false
+}
+
+async function openMoveDialog() {
+  if (!selectedMediaIds.value.length || deletingSelected.value || movingSelected.value)
+    return
+
+  moveError.value = ''
+  moveTargetFolderName.value = ''
+  moveDialog.value = true
+  moveAlbumsLoading.value = true
+  try {
+    moveAlbumFolders.value = await photosStore.listAlbumFolders()
+  }
+  catch (error) {
+    console.error('Failed to load albums for move:', error)
+    moveError.value = axiosErrorMessage(error, 'Could not load albums.')
+  }
+  finally {
+    moveAlbumsLoading.value = false
+  }
+}
+
+async function confirmMoveSelectedMedia() {
+  const destination = moveDestinationFolderName.value
+  if (!selectedMediaIds.value.length || !destination || movingSelected.value)
+    return
+
+  if (destination === selectedFolder.value?.fileName) {
+    moveError.value = 'Choose a different album than the current folder.'
+
+    return
+  }
+
+  movingSelected.value = true
+  moveError.value = ''
+  errorMessage.value = ''
+  try {
+    const ids = [...selectedMediaIds.value]
+
+    await photosStore.movePhotos(ids, destination)
+    for (const id of ids)
+      removeMediaFromLists(id)
+
+    clearMediaSelection()
+  }
+  catch (error) {
+    console.error('Failed to move selected media:', error)
+    moveError.value = axiosErrorMessage(error, 'Could not move selected items.')
+  }
+  finally {
+    movingSelected.value = false
+  }
 }
 
 function isMediaSelected(id: string | number | undefined | null) {
@@ -864,24 +958,33 @@ onBeforeUnmount(() => {
           <template v-else>
             <VBtn
               variant="tonal"
-              :disabled="folderMediaCount === 0 || deletingSelected"
+              :disabled="folderMediaCount === 0 || deletingSelected || movingSelected"
               @click="allFolderMediaSelected ? (selectedMediaIds = []) : selectAllFolderMedia()"
             >
               {{ allFolderMediaSelected ? 'Clear' : 'Select all' }}
+            </VBtn>
+            <VBtn
+              variant="tonal"
+              prepend-icon="ri-folder-transfer-line"
+              :loading="movingSelected"
+              :disabled="selectedMediaCount === 0 || loading || deletingSelected"
+              @click="openMoveDialog"
+            >
+              Move{{ selectedMediaCount ? ` (${selectedMediaCount})` : '' }}
             </VBtn>
             <VBtn
               color="error"
               variant="tonal"
               prepend-icon="ri-delete-bin-line"
               :loading="deletingSelected"
-              :disabled="selectedMediaCount === 0 || loading"
+              :disabled="selectedMediaCount === 0 || loading || movingSelected"
               @click="deleteSelectedMedia"
             >
               Delete{{ selectedMediaCount ? ` (${selectedMediaCount})` : '' }}
             </VBtn>
             <VBtn
               variant="text"
-              :disabled="deletingSelected"
+              :disabled="deletingSelected || movingSelected"
               @click="clearMediaSelection"
             >
               Cancel
@@ -933,7 +1036,7 @@ onBeforeUnmount(() => {
           v-if="selectionMode"
           class="text-caption text-medium-emphasis mb-3"
         >
-          Tap items to select them for deletion.
+          Tap items to select them, then Move or Delete.
         </div>
         <div
           v-if="loading"
@@ -1139,6 +1242,79 @@ onBeforeUnmount(() => {
         </div>
       </VCardText>
     </VCard>
+
+    <VDialog
+      v-model="moveDialog"
+      max-width="520px"
+      persistent
+    >
+      <VCard title="Move to album">
+        <VCardText>
+          <p class="text-body-2 mb-3">
+            Move {{ selectedMediaCount }} selected item{{ selectedMediaCount === 1 ? '' : 's' }} to an
+            existing album or a new folder name.
+          </p>
+          <VCombobox
+            v-model="moveTargetFolderName"
+            :items="moveAlbumOptions"
+            item-title="title"
+            item-value="value"
+            :return-object="false"
+            :loading="moveAlbumsLoading"
+            :disabled="movingSelected"
+            label="Album"
+            placeholder="Existing album or new folder name"
+            clearable
+            hide-details
+          >
+            <template #item="{ props, item }">
+              <VListItem
+                v-bind="props"
+                :subtitle="item.raw.subtitle"
+              />
+            </template>
+          </VCombobox>
+          <p
+            v-if="moveDestinationFolderName"
+            class="text-caption text-medium-emphasis mt-3 mb-0"
+          >
+            <template v-if="moveIntoExisting">
+              Items will be moved into <strong>{{ moveDestinationFolderName }}</strong>.
+            </template>
+            <template v-else>
+              A new album named <strong>{{ moveDestinationFolderName }}</strong> will be created.
+            </template>
+          </p>
+          <VAlert
+            v-if="moveError"
+            type="error"
+            class="mt-4"
+            variant="tonal"
+          >
+            {{ moveError }}
+          </VAlert>
+        </VCardText>
+        <VCardText>
+          <div class="d-flex gap-4 justify-end">
+            <VBtn
+              variant="outlined"
+              :disabled="movingSelected"
+              @click="closeMoveDialog"
+            >
+              Cancel
+            </VBtn>
+            <VBtn
+              color="primary"
+              :loading="movingSelected"
+              :disabled="!moveDestinationFolderName || moveAlbumsLoading"
+              @click="confirmMoveSelectedMedia"
+            >
+              Move
+            </VBtn>
+          </div>
+        </VCardText>
+      </VCard>
+    </VDialog>
 
     <VDialog
       v-model="editFolderDialog"
