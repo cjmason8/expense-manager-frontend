@@ -85,6 +85,8 @@ const deletingFolder = ref(false)
 const deletingPhoto = ref(false)
 const selectionMode = ref(false)
 const selectedMediaIds = ref<string[]>([])
+/** Anchor for Shift+click range select within the folder grid. */
+const selectionAnchorId = ref<string | null>(null)
 const deletingSelected = ref(false)
 const moveDialog = ref(false)
 const movingSelected = ref(false)
@@ -282,6 +284,7 @@ function axiosErrorMessage(error: unknown, fallback: string) {
 function clearMediaSelection() {
   selectionMode.value = false
   selectedMediaIds.value = []
+  selectionAnchorId.value = null
   closeMoveDialog()
 }
 
@@ -348,6 +351,14 @@ function isMediaSelected(id: string | number | undefined | null) {
   return id != null && selectedMediaIds.value.includes(String(id))
 }
 
+/** Folder grid order: photos first, then videos (matches the UI sections). */
+function folderMediaIdsInOrder() {
+  return [
+    ...folderPhotos.value.map(item => String(item.id)),
+    ...folderVideos.value.map(item => String(item.id)),
+  ].filter(Boolean)
+}
+
 function toggleMediaSelected(id: string | number) {
   const key = String(id)
   if (selectedMediaIds.value.includes(key))
@@ -356,17 +367,39 @@ function toggleMediaSelected(id: string | number) {
     selectedMediaIds.value = [...selectedMediaIds.value, key]
 }
 
-function selectAllFolderMedia() {
-  selectedMediaIds.value = [
-    ...folderPhotos.value.map(item => String(item.id)),
-    ...folderVideos.value.map(item => String(item.id)),
-  ].filter(Boolean)
+function selectMediaRange(fromId: string, toId: string) {
+  const order = folderMediaIdsInOrder()
+  const start = order.indexOf(fromId)
+  const end = order.indexOf(toId)
+  if (start < 0 || end < 0)
+    return
+
+  const [lo, hi] = start <= end ? [start, end] : [end, start]
+  const rangeIds = order.slice(lo, hi + 1)
+  const selected = new Set(selectedMediaIds.value)
+  for (const id of rangeIds)
+    selected.add(id)
+
+  selectedMediaIds.value = [...selected]
 }
 
-function onFolderMediaClick(media: Document) {
+function selectAllFolderMedia() {
+  selectedMediaIds.value = folderMediaIdsInOrder()
+}
+
+function onFolderMediaClick(media: Document, event?: MouseEvent) {
   if (selectionMode.value) {
-    if (media.id != null)
-      toggleMediaSelected(media.id)
+    if (media.id == null)
+      return
+
+    const key = String(media.id)
+    if (event?.shiftKey && selectionAnchorId.value) {
+      selectMediaRange(selectionAnchorId.value, key)
+      return
+    }
+
+    toggleMediaSelected(key)
+    selectionAnchorId.value = key
 
     return
   }
@@ -1036,7 +1069,7 @@ onBeforeUnmount(() => {
           v-if="selectionMode"
           class="text-caption text-medium-emphasis mb-3"
         >
-          Tap items to select them, then Move or Delete.
+          Click items to select, Shift+click for a range, then Move or Delete.
         </div>
         <div
           v-if="loading"
@@ -1065,7 +1098,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="photo-thumb"
                 :class="{ 'photo-thumb--selected': isMediaSelected(photo.id) }"
-                @click="onFolderMediaClick(photo)"
+                @click="onFolderMediaClick(photo, $event)"
               >
                 <span
                   v-if="selectionMode"
@@ -1104,7 +1137,7 @@ onBeforeUnmount(() => {
                 class="photo-thumb"
                 :class="{ 'photo-thumb--selected': isMediaSelected(video.id) }"
                 :title="video.fileName"
-                @click="onFolderMediaClick(video)"
+                @click="onFolderMediaClick(video, $event)"
               >
                 <span
                   v-if="selectionMode"
