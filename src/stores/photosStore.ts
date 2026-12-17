@@ -935,7 +935,11 @@ export const usePhotosStore = defineStore('photos', () => {
     const response = await axios.post(
       '/photos/move',
       { ids, targetFolderName: folderName },
-      { headers: jsonHeaders },
+      {
+        headers: jsonHeaders,
+        // Large bulk moves copy/delete many S3 objects; match nginx 30m window.
+        timeout: 30 * 60 * 1000,
+      },
     )
 
     return response.data as { result?: string; moved?: number }
