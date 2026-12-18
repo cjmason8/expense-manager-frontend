@@ -6,7 +6,7 @@ import type { Document } from '@/types/document'
 import { usePhotosStore } from '@/stores/photosStore'
 import { toIsoDate } from '@/utils/photoDates'
 import { extractPhotoCaptureDate } from '@/utils/photoExifDate'
-import { mergePhotoStaticMetadata, photoDisplayName } from '@/utils/photoMetadata'
+import { mergePhotoStaticMetadata, photoAlbumLabel, photoDisplayName } from '@/utils/photoMetadata'
 import { remapPathsIntoFolder } from '@/utils/photoUploadPaths'
 
 interface PendingUpload {
@@ -145,15 +145,16 @@ const showDateFields = computed(() =>
 
 const albumOptions = computed(() =>
   albumFolders.value.map(folder => ({
-    title: photoDisplayName(folder.fileName, folder.metaDataChunk),
+    title: photoAlbumLabel(folder.fileName, folder.metaDataChunk),
     value: folder.fileName,
-    subtitle: folder.fileName !== photoDisplayName(folder.fileName, folder.metaDataChunk)
-      ? folder.fileName
-      : undefined,
+    subtitle: (() => {
+      const label = photoDisplayName(folder.fileName, folder.metaDataChunk)
+      return label !== folder.fileName ? label : undefined
+    })(),
   })),
 )
 
-/** Display label for the selected destination (metadata name, not raw folder fileName). */
+/** Display label for the selected destination (real folder fileName). */
 const targetFolderLabel = computed(() => {
   const selected = String(targetFolderName.value || '').trim()
   if (!selected)
@@ -162,7 +163,7 @@ const targetFolderLabel = computed(() => {
   const folder = albumFolders.value.find(item => item.fileName === selected)
 
   return folder
-    ? photoDisplayName(folder.fileName, folder.metaDataChunk)
+    ? photoAlbumLabel(folder.fileName, folder.metaDataChunk)
     : selected
 })
 

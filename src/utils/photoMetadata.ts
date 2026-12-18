@@ -76,6 +76,18 @@ export function photoDisplayName(fileName: string | undefined, metaDataChunk?: s
   return fallback
 }
 
+/**
+ * Album tiles/dropdowns: prefer the real folder fileName so Part 1 / Part 2 /
+ * slash vs space variants stay distinct when they share the same metadata name.
+ */
+export function photoAlbumLabel(fileName: string | undefined, metaDataChunk?: string | null) {
+  const folderName = fileName?.trim() || ''
+  if (!folderName)
+    return photoDisplayName(fileName, metaDataChunk)
+
+  return folderName
+}
+
 /** e.g. "12 photos", "3 videos", "12 photos · 3 videos" */
 export function folderMediaCountLabel(
   photoCount?: number | null,

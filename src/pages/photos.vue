@@ -11,6 +11,7 @@ import {
   folderMediaCountLabel,
   mergePhotoStaticMetadata,
   parsePhotoStaticMetadata,
+  photoAlbumLabel,
   photoDisplayName,
 } from '@/utils/photoMetadata'
 
@@ -115,11 +116,12 @@ const moveAlbumOptions = computed(() =>
   moveAlbumFolders.value
     .filter(folder => folder.fileName !== selectedFolder.value?.fileName)
     .map(folder => ({
-      title: photoDisplayName(folder.fileName, folder.metaDataChunk),
+      title: photoAlbumLabel(folder.fileName, folder.metaDataChunk),
       value: folder.fileName,
-      subtitle: folder.fileName !== photoDisplayName(folder.fileName, folder.metaDataChunk)
-        ? folder.fileName
-        : undefined,
+      subtitle: (() => {
+        const label = photoDisplayName(folder.fileName, folder.metaDataChunk)
+        return label !== folder.fileName ? label : undefined
+      })(),
     })),
 )
 
@@ -640,7 +642,7 @@ async function deleteSelectedFolder() {
   if (!selectedFolder.value?.id || deletingFolder.value)
     return
 
-  const label = photoDisplayName(selectedFolder.value.fileName, selectedFolder.value.metaDataChunk)
+  const label = photoAlbumLabel(selectedFolder.value.fileName, selectedFolder.value.metaDataChunk)
     || selectedFolder.value.fileName
     || 'this folder'
 
@@ -922,7 +924,7 @@ onBeforeUnmount(() => {
                   class="mb-1"
                 />
                 <div class="photo-folder-tile__name">
-                  {{ photoDisplayName(folder.fileName, folder.metaDataChunk) }}
+                  {{ photoAlbumLabel(folder.fileName, folder.metaDataChunk) }}
                 </div>
                 <div
                   v-if="folderMediaCountLabel(folder.photoCount, folder.videoCount)"
@@ -1004,7 +1006,7 @@ onBeforeUnmount(() => {
 
     <VCard v-else-if="view === 'folder'">
       <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
-        <span :title="selectedFolder?.fileName || undefined">{{ photoDisplayName(selectedFolder?.fileName, selectedFolder?.metaDataChunk) }}</span>
+        <span :title="selectedFolder?.fileName || undefined">{{ photoAlbumLabel(selectedFolder?.fileName, selectedFolder?.metaDataChunk) }}</span>
         <div class="d-flex flex-wrap gap-2">
           <VBtn
             v-if="!selectionMode"
