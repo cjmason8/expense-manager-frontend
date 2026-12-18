@@ -71,6 +71,7 @@ declare global {
   const extensionOf: typeof import('./src/utils/photoMedia')['extensionOf']
   const extractPhotoCaptureDate: typeof import('./src/utils/photoExifDate')['extractPhotoCaptureDate']
   const findMergeAt: typeof import('./src/utils/calcTable')['findMergeAt']
+  const folderMediaCountLabel: typeof import('./src/utils/photoMetadata')['folderMediaCountLabel']
   const formatCellDisplay: typeof import('./src/utils/calcTable')['formatCellDisplay']
   const formatCents: typeof import('./src/utils/maintenanceTotal')['formatCents']
   const formatDate: typeof import('./src/@core/utils/formatters')['formatDate']
@@ -492,6 +493,7 @@ declare module 'vue' {
     readonly extensionOf: UnwrapRef<typeof import('./src/utils/photoMedia')['extensionOf']>
     readonly extractPhotoCaptureDate: UnwrapRef<typeof import('./src/utils/photoExifDate')['extractPhotoCaptureDate']>
     readonly findMergeAt: UnwrapRef<typeof import('./src/utils/calcTable')['findMergeAt']>
+    readonly folderMediaCountLabel: UnwrapRef<typeof import('./src/utils/photoMetadata')['folderMediaCountLabel']>
     readonly formatCellDisplay: UnwrapRef<typeof import('./src/utils/calcTable')['formatCellDisplay']>
     readonly formatCents: UnwrapRef<typeof import('./src/utils/maintenanceTotal')['formatCents']>
     readonly formatDate: UnwrapRef<typeof import('./src/@core/utils/formatters')['formatDate']>

@@ -8,6 +8,7 @@ import { usePhotosStore } from '@/stores/photosStore'
 import { photoDateLabel, toIsoDate } from '@/utils/photoDates'
 import { isVideoFileName } from '@/utils/photoMedia'
 import {
+  folderMediaCountLabel,
   mergePhotoStaticMetadata,
   parsePhotoStaticMetadata,
   photoDisplayName,
@@ -94,8 +95,12 @@ const moveError = ref('')
 const moveTargetFolderName = ref<string | { title?: string; value?: string } | null>('')
 const moveAlbumFolders = ref<Document[]>([])
 const moveAlbumsLoading = ref(false)
+const moveProgress = ref<{ percent: number; moved: number; total: number } | null>(null)
 
 const folderMediaCount = computed(() => folderPhotos.value.length + folderVideos.value.length)
+const folderContentsCountLabel = computed(() =>
+  folderMediaCountLabel(folderPhotos.value.length, folderVideos.value.length),
+)
 const selectedMediaCount = computed(() => selectedMediaIds.value.length)
 
 const moveDestinationFolderName = computed(() => {
@@ -289,10 +294,14 @@ function clearMediaSelection() {
 }
 
 function closeMoveDialog() {
+  if (movingSelected.value)
+    return
+
   moveDialog.value = false
   moveError.value = ''
   moveTargetFolderName.value = ''
   movingSelected.value = false
+  moveProgress.value = null
 }
 
 async function openMoveDialog() {
@@ -329,20 +338,32 @@ async function confirmMoveSelectedMedia() {
   movingSelected.value = true
   moveError.value = ''
   errorMessage.value = ''
+  moveProgress.value = { percent: 0, moved: 0, total: selectedMediaIds.value.length }
+  const ids = [...selectedMediaIds.value]
+  let completedCount = 0
   try {
-    const ids = [...selectedMediaIds.value]
+    await photosStore.movePhotos(ids, destination, (progress) => {
+      moveProgress.value = {
+        percent: progress.percent,
+        moved: progress.moved,
+        total: progress.total,
+      }
+      for (const id of progress.batchIds) {
+        removeMediaFromLists(id)
+        selectedMediaIds.value = selectedMediaIds.value.filter(item => item !== id)
+        completedCount++
+      }
+    })
 
-    await photosStore.movePhotos(ids, destination)
-    for (const id of ids)
-      removeMediaFromLists(id)
-
+    movingSelected.value = false
+    moveProgress.value = null
     clearMediaSelection()
   }
   catch (error) {
     console.error('Failed to move selected media:', error)
     moveError.value = axiosErrorMessage(error, 'Could not move selected items.')
-  }
-  finally {
+    if (completedCount)
+      moveError.value += ` Moved ${completedCount} of ${ids.length} before the error.`
     movingSelected.value = false
   }
 }
@@ -904,6 +925,12 @@ onBeforeUnmount(() => {
                   {{ photoDisplayName(folder.fileName, folder.metaDataChunk) }}
                 </div>
                 <div
+                  v-if="folderMediaCountLabel(folder.photoCount, folder.videoCount)"
+                  class="photo-folder-tile__count"
+                >
+                  {{ folderMediaCountLabel(folder.photoCount, folder.videoCount) }}
+                </div>
+                <div
                   v-if="photoDateLabel(folder.metaDataChunk)"
                   class="photo-folder-tile__date"
                 >
@@ -1060,10 +1087,14 @@ onBeforeUnmount(() => {
       </VCardTitle>
       <VCardText>
         <div
-          v-if="photoDateLabel(selectedFolder?.metaDataChunk)"
+          v-if="!loading && (folderContentsCountLabel || photoDateLabel(selectedFolder?.metaDataChunk))"
           class="text-caption text-medium-emphasis mb-3"
         >
-          {{ photoDateLabel(selectedFolder?.metaDataChunk) }}
+          <template v-if="folderContentsCountLabel">{{ folderContentsCountLabel }}</template>
+          <template v-if="folderContentsCountLabel && photoDateLabel(selectedFolder?.metaDataChunk)"> · </template>
+          <template v-if="photoDateLabel(selectedFolder?.metaDataChunk)">
+            {{ photoDateLabel(selectedFolder?.metaDataChunk) }}
+          </template>
         </div>
         <div
           v-if="selectionMode"
@@ -1308,7 +1339,7 @@ onBeforeUnmount(() => {
             </template>
           </VCombobox>
           <p
-            v-if="moveDestinationFolderName"
+            v-if="moveDestinationFolderName && !movingSelected"
             class="text-caption text-medium-emphasis mt-3 mb-0"
           >
             <template v-if="moveIntoExisting">
@@ -1318,6 +1349,21 @@ onBeforeUnmount(() => {
               A new album named <strong>{{ moveDestinationFolderName }}</strong> will be created.
             </template>
           </p>
+          <div
+            v-if="movingSelected && moveProgress"
+            class="mt-4"
+          >
+            <div class="d-flex justify-space-between text-caption mb-1">
+              <span>Moving…</span>
+              <span>{{ moveProgress.moved }} / {{ moveProgress.total }} · {{ moveProgress.percent }}%</span>
+            </div>
+            <VProgressLinear
+              :model-value="moveProgress.percent"
+              color="primary"
+              height="8"
+              rounded
+            />
+          </div>
           <VAlert
             v-if="moveError"
             type="error"
@@ -1338,11 +1384,11 @@ onBeforeUnmount(() => {
             </VBtn>
             <VBtn
               color="primary"
-              :loading="movingSelected"
-              :disabled="!moveDestinationFolderName || moveAlbumsLoading"
+              :loading="movingSelected && !moveProgress"
+              :disabled="!moveDestinationFolderName || moveAlbumsLoading || movingSelected"
               @click="confirmMoveSelectedMedia"
             >
-              Move
+              {{ movingSelected && moveProgress ? `${moveProgress.percent}%` : 'Move' }}
             </VBtn>
           </div>
         </VCardText>
@@ -1494,11 +1540,16 @@ onBeforeUnmount(() => {
   max-width: 100%;
 }
 
+.photo-folder-tile__count,
 .photo-folder-tile__date {
   margin-top: 4px;
   font-size: 0.75rem;
   line-height: 1rem;
   opacity: 0.7;
+}
+
+.photo-folder-tile__date {
+  margin-top: 2px;
 }
 
 .photo-thumb {

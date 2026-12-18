@@ -921,9 +921,18 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as { result?: string; deleted?: number }
   }
 
+  /** Keep each move request short enough for reliable progress updates. */
+  const MOVE_BATCH_SIZE = 10
+
   const movePhotos = async (
     photoIds: Array<string | number>,
     targetFolderName: string,
+    onProgress?: (progress: {
+      percent: number
+      moved: number
+      total: number
+      batchIds: string[]
+    }) => void,
   ) => {
     const ids = photoIds.map(id => String(id)).filter(Boolean)
     const folderName = String(targetFolderName || '').trim()
@@ -932,17 +941,28 @@ export const usePhotosStore = defineStore('photos', () => {
     if (!folderName)
       throw new Error('Destination album is required')
 
-    const response = await axios.post(
-      '/photos/move',
-      { ids, targetFolderName: folderName },
-      {
-        headers: jsonHeaders,
-        // Large bulk moves copy/delete many S3 objects; match nginx 30m window.
-        timeout: 30 * 60 * 1000,
-      },
-    )
+    const total = ids.length
+    let moved = 0
+    onProgress?.({ percent: 0, moved: 0, total, batchIds: [] })
 
-    return response.data as { result?: string; moved?: number }
+    for (let i = 0; i < ids.length; i += MOVE_BATCH_SIZE) {
+      const batch = ids.slice(i, i + MOVE_BATCH_SIZE)
+      await axios.post(
+        '/photos/move',
+        { ids: batch, targetFolderName: folderName },
+        {
+          headers: jsonHeaders,
+          // Per-batch timeout; overall progress is tracked across batches.
+          timeout: 10 * 60 * 1000,
+        },
+      )
+
+      moved += batch.length
+      const percent = Math.min(100, Math.round((moved / total) * 100))
+      onProgress?.({ percent, moved: Math.min(moved, total), total, batchIds: batch })
+    }
+
+    return { moved, result: 'ok' as const }
   }
 
   const getPhotoBlob = async (id: string | number, fileName: string) => {

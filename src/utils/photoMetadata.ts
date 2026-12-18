@@ -76,6 +76,28 @@ export function photoDisplayName(fileName: string | undefined, metaDataChunk?: s
   return fallback
 }
 
+/** e.g. "12 photos", "3 videos", "12 photos · 3 videos" */
+export function folderMediaCountLabel(
+  photoCount?: number | null,
+  videoCount?: number | null,
+): string {
+  const photos = typeof photoCount === 'number' && photoCount > 0 ? photoCount : 0
+  const videos = typeof videoCount === 'number' && videoCount > 0 ? videoCount : 0
+  if (photos === 0 && videos === 0) {
+    if (photoCount === 0 && videoCount === 0)
+      return '0 photos'
+    return ''
+  }
+
+  const parts: string[] = []
+  if (photos > 0)
+    parts.push(photos === 1 ? '1 photo' : `${photos} photos`)
+  if (videos > 0)
+    parts.push(videos === 1 ? '1 video' : `${videos} videos`)
+
+  return parts.join(' · ')
+}
+
 export interface PhotoStaticMetadata {
   places?: string[]
   name?: string | null
