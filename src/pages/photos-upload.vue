@@ -114,12 +114,6 @@ const shareImportFolderName = computed(() =>
   destinationFolderName.value || String(photoName.value || '').trim(),
 )
 
-function albumFolderNameLooksDated(name: string) {
-  return /\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}(?:\s+\(\d+\))?$/i.test(
-    String(name || '').trim(),
-  )
-}
-
 const uploadingIntoExisting = computed(() => {
   const name = destinationFolderName.value
   if (!name)
@@ -480,9 +474,10 @@ async function importFromGoogleShare() {
   const chunk = buildUploadMetaDataChunk()
   const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
 
-  // Merge only when adding into a dated album (e.g. "… Oct 2026"). A plain
-  // colliding name creates a new dated album and renames the existing one.
-  const mergeIntoExisting = uploadingIntoExisting.value && albumFolderNameLooksDated(folderName)
+  // Always merge when the user picked an existing album (camping month-year,
+  // trip+year, or plain). Only allocate a new Part / dated sibling when the
+  // destination name is typed fresh and does not match a folder.
+  const mergeIntoExisting = uploadingIntoExisting.value
 
   googleShareUrl.value = ''
   oneDriveShareUrl.value = ''
@@ -538,7 +533,7 @@ async function importFromOneDriveShare() {
 
   const chunk = buildUploadMetaDataChunk()
   const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
-  const mergeIntoExisting = uploadingIntoExisting.value && albumFolderNameLooksDated(folderName)
+  const mergeIntoExisting = uploadingIntoExisting.value
 
   oneDriveShareUrl.value = ''
   googleShareUrl.value = ''
@@ -706,7 +701,7 @@ function goBack() {
           </template>
           <template v-else>
             A new album based on <strong>{{ destinationFolderName }}</strong> will be created
-            (with a month-year suffix if that name is already used).
+            (month-year or Part N if that trip/place name is already used).
           </template>
         </p>
       </VCardText>
