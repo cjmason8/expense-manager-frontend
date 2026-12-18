@@ -723,6 +723,42 @@ export const usePhotosStore = defineStore('photos', () => {
 
   const refreshActiveJob = async () => {
     try {
+      const knownId = activeJob.value?.id || readPersistedJobId()
+
+      // While we are tracking a job, poll it by id. Completed jobs drop out of
+      // getActiveUploadJob, which previously left the progress bar stuck at the
+      // last IN_PROGRESS snapshot (e.g. 9/11) after the server finished.
+      if (knownId
+        && (uploadStatus.value === 'uploading'
+          || uploadStatus.value === 'interrupted'
+          || activeJob.value?.status === 'IN_PROGRESS')) {
+        try {
+          const known = await fetchUploadJob(knownId)
+          if (known.status !== 'IN_PROGRESS') {
+            applyJobToUi(known)
+            finishJobUi(known)
+
+            return known
+          }
+          if (uploadStatus.value === 'uploading') {
+            applyJobToUi(known, { status: 'uploading' })
+          }
+          else {
+            applyJobToUi(known, {
+              status: 'interrupted',
+              message:
+                `Upload paused — ${known.uploadedCount} of ${known.totalCount} on the server. `
+                + 'Re-select the same folder here to resume; already uploaded files are skipped.',
+            })
+          }
+
+          return known
+        }
+        catch (error) {
+          console.warn('Failed to refresh tracked photo upload job', error)
+        }
+      }
+
       let job = await fetchActiveUploadJob()
       if (!job) {
         const persistedId = readPersistedJobId()
@@ -730,9 +766,6 @@ export const usePhotosStore = defineStore('photos', () => {
           try {
             job = await fetchUploadJob(persistedId)
             if (job.status !== 'IN_PROGRESS') {
-              // Job finished on the server (common for Google imports). Always
-              // clear the uploading UI — do not return early while status is
-              // still "uploading" or the progress bar sticks forever.
               applyJobToUi(job)
               finishJobUi(job)
 
@@ -747,7 +780,15 @@ export const usePhotosStore = defineStore('photos', () => {
       }
 
       if (!job) {
-        if (uploadStatus.value !== 'uploading') {
+        if (uploadStatus.value === 'uploading' && knownId) {
+          // Active endpoint is empty and the tracked job could not be loaded —
+          // do not leave the bar spinning forever on a stale percent.
+          uploadStatus.value = 'interrupted'
+          uploadMessage.value
+            = 'Upload status could not be refreshed. Reload the page; files already saved on the server are kept.'
+          startJobPolling()
+        }
+        else if (uploadStatus.value !== 'uploading') {
           activeJob.value = null
           if (uploadStatus.value === 'interrupted') {
             uploadStatus.value = 'idle'
