@@ -76,16 +76,31 @@ export function photoDisplayName(fileName: string | undefined, metaDataChunk?: s
   return fallback
 }
 
+const ALBUM_PART_SUFFIX = /\s*[-–—]?\s*Part\s*(\d+)$/i
+const ALBUM_MONTH_YEAR_SUFFIX = /\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{4})(?:\s+\((\d+)\))?$/i
+
 /**
- * Album tiles/dropdowns: prefer the real folder fileName so Part 1 / Part 2 /
- * slash vs space variants stay distinct when they share the same metadata name.
+ * Album tiles/dropdowns: show the metadata name, and keep a Part or month-year
+ * suffix from the folder fileName so related albums stay distinct.
  */
 export function photoAlbumLabel(fileName: string | undefined, metaDataChunk?: string | null) {
+  const display = photoDisplayName(fileName, metaDataChunk)
   const folderName = fileName?.trim() || ''
   if (!folderName)
-    return photoDisplayName(fileName, metaDataChunk)
+    return display
 
-  return folderName
+  const part = folderName.match(ALBUM_PART_SUFFIX)
+  if (part && !new RegExp(`Part\\s*${part[1]}\\b`, 'i').test(display))
+    return `${display} - Part ${part[1]}`
+
+  const dated = folderName.match(ALBUM_MONTH_YEAR_SUFFIX)
+  if (dated) {
+    const suffix = dated[0].trim()
+    if (!display.toLowerCase().includes(suffix.toLowerCase()))
+      return `${display} ${suffix}`
+  }
+
+  return display
 }
 
 /** e.g. "12 photos", "3 videos", "12 photos · 3 videos" */

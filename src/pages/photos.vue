@@ -12,7 +12,6 @@ import {
   mergePhotoStaticMetadata,
   parsePhotoStaticMetadata,
   photoAlbumLabel,
-  photoDisplayName,
 } from '@/utils/photoMetadata'
 
 type PhotosView = 'results' | 'folder' | 'photo'
@@ -118,10 +117,9 @@ const moveAlbumOptions = computed(() =>
     .map(folder => ({
       title: photoAlbumLabel(folder.fileName, folder.metaDataChunk),
       value: folder.fileName,
-      subtitle: (() => {
-        const label = photoDisplayName(folder.fileName, folder.metaDataChunk)
-        return label !== folder.fileName ? label : undefined
-      })(),
+      subtitle: folder.fileName !== photoAlbumLabel(folder.fileName, folder.metaDataChunk)
+        ? folder.fileName
+        : undefined,
     })),
 )
 
