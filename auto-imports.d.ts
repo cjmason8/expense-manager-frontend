@@ -154,6 +154,7 @@ declare global {
   const photoAlbumLabel: typeof import('./src/utils/photoMetadata')['photoAlbumLabel']
   const photoDateLabel: typeof import('./src/utils/photoDates')['photoDateLabel']
   const photoDisplayName: typeof import('./src/utils/photoMetadata')['photoDisplayName']
+  const photoMediaLabel: typeof import('./src/utils/photoMetadata')['photoMediaLabel']
   const photoUploadErrorMessage: typeof import('./src/utils/photoUploadError')['photoUploadErrorMessage']
   const prefixWithPlus: typeof import('./src/@core/utils/formatters')['prefixWithPlus']
   const provide: typeof import('vue')['provide']
@@ -577,6 +578,7 @@ declare module 'vue' {
     readonly photoAlbumLabel: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoAlbumLabel']>
     readonly photoDateLabel: UnwrapRef<typeof import('./src/utils/photoDates')['photoDateLabel']>
     readonly photoDisplayName: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoDisplayName']>
+    readonly photoMediaLabel: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoMediaLabel']>
     readonly photoUploadErrorMessage: UnwrapRef<typeof import('./src/utils/photoUploadError')['photoUploadErrorMessage']>
     readonly prefixWithPlus: UnwrapRef<typeof import('./src/@core/utils/formatters')['prefixWithPlus']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>

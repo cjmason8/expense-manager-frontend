@@ -940,6 +940,19 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as Document
   }
 
+  const updatePhoto = async (
+    photoId: string | number,
+    metaDataChunk: string,
+  ) => {
+    const response = await axios.put(
+      `/photos/${photoId}`,
+      { metaDataChunk },
+      { headers: jsonHeaders },
+    )
+
+    return response.data as Document
+  }
+
   const deleteFolder = async (folderId: string | number) => {
     await axios.delete(`/photos/folders/${folderId}`, { headers: jsonHeaders })
   }
@@ -1077,6 +1090,7 @@ export const usePhotosStore = defineStore('photos', () => {
     createDirectory,
     listFolderPhotos,
     updateFolder,
+    updatePhoto,
     deleteFolder,
     deletePhoto,
     deletePhotos,

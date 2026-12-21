@@ -12,6 +12,7 @@ import {
   mergePhotoStaticMetadata,
   parsePhotoStaticMetadata,
   photoAlbumLabel,
+  photoMediaLabel,
 } from '@/utils/photoMetadata'
 
 type PhotosView = 'results' | 'folder' | 'photo'
@@ -82,6 +83,16 @@ const editToDate = ref<Date | null>(null)
 const editExtraMetaDataChunk = ref('')
 const editApplyFromToPhotos = ref(false)
 const editDateBaseline = ref<{ from: string; to: string } | null>(null)
+const editPhotoDialog = ref(false)
+const editPhotoSaving = ref(false)
+const editPhotoError = ref('')
+const editPhotoMetadataKey = ref(0)
+const editPhotoPlaces = ref<string[]>([])
+const editPhotoName = ref('')
+const editPhotoPeople = ref<string[]>([])
+const editPhotoFromDate = ref<Date | null>(null)
+const editPhotoToDate = ref<Date | null>(null)
+const editPhotoExtraMetaDataChunk = ref('')
 const deletingFolder = ref(false)
 const deletingPhoto = ref(false)
 const selectionMode = ref(false)
@@ -592,6 +603,94 @@ function buildEditFolderMetaDataChunk() {
   })
 }
 
+function mediaLabel(media: Document | null | undefined) {
+  if (!media)
+    return selectedIsVideo.value ? 'this video' : 'this photo'
+
+  return photoMediaLabel(
+    media.fileName,
+    media.metaDataChunk,
+    selectedFolder.value?.fileName,
+    selectedFolder.value?.metaDataChunk,
+  )
+}
+
+function openEditPhoto() {
+  if (!selectedPhoto.value)
+    return
+
+  const parsed = parsePhotoStaticMetadata(selectedPhoto.value.metaDataChunk)
+
+  editPhotoPlaces.value = [...parsed.places]
+  editPhotoName.value = parsed.name
+  editPhotoPeople.value = [...parsed.people]
+  editPhotoFromDate.value = parsed.dateFrom
+  editPhotoToDate.value = parsed.dateTo
+  editPhotoExtraMetaDataChunk.value = parsed.extraMetaDataChunk
+  editPhotoError.value = ''
+  editPhotoMetadataKey.value += 1
+  editPhotoDialog.value = true
+}
+
+function closeEditPhoto() {
+  editPhotoDialog.value = false
+  editPhotoError.value = ''
+}
+
+function buildEditPhotoMetaDataChunk() {
+  return mergePhotoStaticMetadata(editPhotoExtraMetaDataChunk.value, {
+    places: editPhotoPlaces.value,
+    name: editPhotoName.value,
+    people: editPhotoPeople.value,
+    dateFrom: editPhotoFromDate.value,
+    dateTo: editPhotoToDate.value,
+  })
+}
+
+function replaceMediaInLists(updated: Document) {
+  const id = String(updated.id)
+  const patch = (list: Document[]) => {
+    const index = list.findIndex(item => String(item.id) === id)
+    if (index >= 0)
+      list[index] = { ...list[index], ...updated }
+  }
+
+  patch(photos.value)
+  patch(videos.value)
+  patch(folderPhotos.value)
+  patch(folderVideos.value)
+}
+
+async function saveEditPhoto() {
+  if (!selectedPhoto.value?.id)
+    return
+
+  editPhotoSaving.value = true
+  editPhotoError.value = ''
+  try {
+    const metaDataChunk = buildEditPhotoMetaDataChunk()
+    const updated = await photosStore.updatePhoto(selectedPhoto.value.id, metaDataChunk)
+
+    selectedPhoto.value = {
+      ...selectedPhoto.value,
+      ...updated,
+      metaDataChunk: updated.metaDataChunk ?? metaDataChunk,
+    }
+    replaceMediaInLists(selectedPhoto.value)
+    editPhotoDialog.value = false
+  }
+  catch (error) {
+    console.error('Failed to update photo:', error)
+    editPhotoError.value = axiosErrorMessage(
+      error,
+      selectedIsVideo.value ? 'Could not save video.' : 'Could not save photo.',
+    )
+  }
+  finally {
+    editPhotoSaving.value = false
+  }
+}
+
 async function saveEditFolder() {
   if (!selectedFolder.value?.id)
     return
@@ -683,7 +782,7 @@ async function deleteSelectedPhoto() {
   if (!selectedPhoto.value?.id || deletingPhoto.value)
     return
 
-  const label = selectedPhoto.value.fileName || (selectedIsVideo.value ? 'this video' : 'this photo')
+  const label = mediaLabel(selectedPhoto.value)
   const confirmed = confirm(`Are you sure you want to delete "${label}"?`)
 
   if (!confirmed)
@@ -711,6 +810,8 @@ async function deleteSelectedPhoto() {
 }
 
 function backFromPhoto() {
+  editPhotoDialog.value = false
+  editPhotoError.value = ''
   selectedPhoto.value = null
   clearPhotoPreview()
   view.value = photoReturnView.value
@@ -957,8 +1058,8 @@ onBeforeUnmount(() => {
               >
                 <PhotoThumbnail
                   :photo-id="photo.id"
-                  :alt="photo.fileName"
-                  :title="photo.fileName"
+                  :alt="photoMediaLabel(photo.fileName, photo.metaDataChunk)"
+                  :title="photoMediaLabel(photo.fileName, photo.metaDataChunk)"
                 />
                 <div
                   v-if="photoDateLabel(photo.metaDataChunk)"
@@ -980,13 +1081,13 @@ onBeforeUnmount(() => {
                 :key="String(video.id)"
                 type="button"
                 class="photo-thumb"
-                :title="video.fileName"
+                :title="photoMediaLabel(video.fileName, video.metaDataChunk)"
                 @click="openPhoto(video, 'results')"
               >
                 <PhotoThumbnail
                   :photo-id="video.id"
-                  :alt="video.fileName"
-                  :title="video.fileName"
+                  :alt="photoMediaLabel(video.fileName, video.metaDataChunk)"
+                  :title="photoMediaLabel(video.fileName, video.metaDataChunk)"
                   show-play-badge
                 />
                 <div
@@ -1143,8 +1244,8 @@ onBeforeUnmount(() => {
                 </span>
                 <PhotoThumbnail
                   :photo-id="photo.id"
-                  :alt="photo.fileName"
-                  :title="photo.fileName"
+                  :alt="photoMediaLabel(photo.fileName, photo.metaDataChunk, selectedFolder?.fileName, selectedFolder?.metaDataChunk)"
+                  :title="photoMediaLabel(photo.fileName, photo.metaDataChunk, selectedFolder?.fileName, selectedFolder?.metaDataChunk)"
                 />
                 <div
                   v-if="photoDateLabel(photo.metaDataChunk)"
@@ -1167,7 +1268,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="photo-thumb"
                 :class="{ 'photo-thumb--selected': isMediaSelected(video.id) }"
-                :title="video.fileName"
+                :title="photoMediaLabel(video.fileName, video.metaDataChunk, selectedFolder?.fileName, selectedFolder?.metaDataChunk)"
                 @click="onFolderMediaClick(video, $event)"
               >
                 <span
@@ -1182,8 +1283,8 @@ onBeforeUnmount(() => {
                 </span>
                 <PhotoThumbnail
                   :photo-id="video.id"
-                  :alt="video.fileName"
-                  :title="video.fileName"
+                  :alt="photoMediaLabel(video.fileName, video.metaDataChunk, selectedFolder?.fileName, selectedFolder?.metaDataChunk)"
+                  :title="photoMediaLabel(video.fileName, video.metaDataChunk, selectedFolder?.fileName, selectedFolder?.metaDataChunk)"
                   show-play-badge
                 />
                 <div
@@ -1201,7 +1302,7 @@ onBeforeUnmount(() => {
 
     <VCard v-else-if="view === 'photo'">
       <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
-        <span>{{ selectedPhoto?.fileName }}</span>
+        <span>{{ mediaLabel(selectedPhoto) }}</span>
         <div class="d-flex flex-wrap gap-2">
           <template v-if="!selectedIsVideo">
             <VBtn
@@ -1228,6 +1329,14 @@ onBeforeUnmount(() => {
             />
           </template>
           <VBtn
+            variant="tonal"
+            prepend-icon="ri-edit-line"
+            :disabled="!selectedPhoto?.id || editPhotoSaving"
+            @click="openEditPhoto"
+          >
+            Edit
+          </VBtn>
+          <VBtn
             color="primary"
             prepend-icon="ri-download-line"
             :loading="downloading"
@@ -1241,7 +1350,7 @@ onBeforeUnmount(() => {
             variant="tonal"
             prepend-icon="ri-delete-bin-line"
             :loading="deletingPhoto"
-            :disabled="loading || downloading"
+            :disabled="loading || downloading || editPhotoSaving"
             @click="deleteSelectedPhoto"
           >
             Delete
@@ -1256,6 +1365,12 @@ onBeforeUnmount(() => {
         </div>
       </VCardTitle>
       <VCardText>
+        <p
+          v-if="selectedPhoto?.fileName && mediaLabel(selectedPhoto) !== selectedPhoto.fileName"
+          class="text-caption text-medium-emphasis mb-2"
+        >
+          Original file: {{ selectedPhoto.fileName }}
+        </p>
         <div
           v-if="photoDateLabel(selectedPhoto?.metaDataChunk)"
           class="text-caption text-medium-emphasis mb-3"
@@ -1293,7 +1408,7 @@ onBeforeUnmount(() => {
           <img
             v-else-if="photoPreviewUrl"
             :src="photoPreviewUrl"
-            :alt="selectedPhoto?.fileName || 'Photo'"
+            :alt="mediaLabel(selectedPhoto)"
             class="photo-preview__image"
             :style="photoZoom === 1
               ? undefined
@@ -1499,6 +1614,102 @@ onBeforeUnmount(() => {
               color="success"
               :loading="editFolderSaving"
               @click="saveEditFolder"
+            >
+              Save
+            </VBtn>
+          </div>
+        </VCardText>
+      </VCard>
+    </VDialog>
+
+    <VDialog
+      v-model="editPhotoDialog"
+      max-width="900px"
+      persistent
+    >
+      <VCard :title="selectedIsVideo ? 'Edit video' : 'Edit photo'">
+        <VCardText>
+          <p
+            v-if="selectedPhoto?.fileName"
+            class="text-caption text-medium-emphasis mb-4"
+          >
+            Original file: {{ selectedPhoto.fileName }}
+          </p>
+
+          <div class="mb-4">
+            <h3 class="text-subtitle-1 mb-2">
+              Dates
+            </h3>
+            <VRow>
+              <VCol
+                cols="12"
+                md="4"
+              >
+                <label class="text-caption mb-1 d-inline-block">From</label>
+                <AppDatePicker
+                  v-model="editPhotoFromDate"
+                  class="w-100"
+                  show-icon
+                />
+              </VCol>
+              <VCol
+                cols="12"
+                md="4"
+              >
+                <label class="text-caption mb-1 d-inline-block">To</label>
+                <AppDatePicker
+                  v-model="editPhotoToDate"
+                  class="w-100"
+                  show-icon
+                />
+              </VCol>
+            </VRow>
+          </div>
+
+          <div class="mb-4">
+            <h3 class="text-subtitle-1 mb-2">
+              Places, name & people
+            </h3>
+            <PhotoStaticMetadataFields
+              v-model:places="editPhotoPlaces"
+              v-model:name="editPhotoName"
+              v-model:people="editPhotoPeople"
+            />
+          </div>
+
+          <div class="mb-2">
+            <h3 class="text-subtitle-1 mb-2">
+              Other metadata (optional)
+            </h3>
+            <MetadataEditor
+              :key="`photo-edit-meta-${editPhotoMetadataKey}`"
+              v-model="editPhotoExtraMetaDataChunk"
+            />
+          </div>
+
+          <VAlert
+            v-if="editPhotoError"
+            type="error"
+            class="mt-4"
+            variant="tonal"
+          >
+            {{ editPhotoError }}
+          </VAlert>
+        </VCardText>
+
+        <VCardText>
+          <div class="d-flex gap-4 justify-end">
+            <VBtn
+              variant="outlined"
+              :disabled="editPhotoSaving"
+              @click="closeEditPhoto"
+            >
+              Cancel
+            </VBtn>
+            <VBtn
+              color="success"
+              :loading="editPhotoSaving"
+              @click="saveEditPhoto"
             >
               Save
             </VBtn>

@@ -109,13 +109,32 @@ const destinationFolderName = computed(() => {
   return String(raw || '').trim()
 })
 
+const photoNameTrimmed = computed(() => String(photoName.value || '').trim())
+
+/** Flat local files with no Album use Name as the folder, same as share import. */
+const nameAsAlbumFolder = computed(() => {
+  if (destinationFolderName.value || hasShareImport.value)
+    return ''
+  if (!photoNameTrimmed.value)
+    return ''
+  if (pending.value.some(item => item.relativePath.includes('/')))
+    return ''
+
+  return photoNameTrimmed.value
+})
+
 /** Album folder for share import: destination field, else the Name metadata. */
 const shareImportFolderName = computed(() =>
-  destinationFolderName.value || String(photoName.value || '').trim(),
+  destinationFolderName.value || photoNameTrimmed.value,
+)
+
+/** Effective album for local upload: Album field, else Name when files are flat. */
+const effectiveLocalDestination = computed(() =>
+  destinationFolderName.value || nameAsAlbumFolder.value,
 )
 
 const uploadingIntoExisting = computed(() => {
-  const name = destinationFolderName.value
+  const name = effectiveLocalDestination.value
   if (!name)
     return false
 
@@ -125,14 +144,14 @@ const uploadingIntoExisting = computed(() => {
 const isFolderUpload = computed(() =>
   hasShareImport.value
   || uploadingIntoExisting.value
-  || Boolean(destinationFolderName.value)
+  || Boolean(effectiveLocalDestination.value)
   || pending.value.some(item => item.relativePath.includes('/')),
 )
 
 const isSinglePhotoUpload = computed(() =>
   !hasShareImport.value
   && !uploadingIntoExisting.value
-  && !destinationFolderName.value
+  && !effectiveLocalDestination.value
   && pending.value.length === 1
   && !pending.value[0].relativePath.includes('/'),
 )
@@ -583,7 +602,7 @@ async function upload() {
   }
 
   const files = pending.value.map(item => item.file)
-  const destination = destinationFolderName.value
+  const destination = effectiveLocalDestination.value
 
   const relativePaths = destination
     ? remapPathsIntoFolder(pending.value.map(item => item.relativePath), destination)
@@ -692,16 +711,19 @@ function goBack() {
           </template>
         </VCombobox>
         <p
-          v-if="destinationFolderName"
+          v-if="effectiveLocalDestination"
           class="text-caption text-medium-emphasis mt-3 mb-0"
         >
           <template v-if="uploadingIntoExisting">
-            Files will be saved under <strong>{{ targetFolderLabel }}</strong>.
+            Files will be saved under <strong>{{ targetFolderLabel || effectiveLocalDestination }}</strong>.
             Dropped folder prefixes are stripped so files go directly into this album.
           </template>
           <template v-else>
-            A new album based on <strong>{{ destinationFolderName }}</strong> will be created
-            (month-year or Part N if that trip/place name is already used).
+            A new album based on <strong>{{ effectiveLocalDestination }}</strong> will be created
+            (month-year or Part N if that trip/place name is already used)
+            <template v-if="nameAsAlbumFolder">
+              from the Name field
+            </template>.
           </template>
         </p>
       </VCardText>
@@ -898,7 +920,7 @@ function goBack() {
         <VCardTitle>Places, name & people</VCardTitle>
         <VCardText>
           <p class="text-caption text-medium-emphasis mb-3">
-            Applied to uploaded folders (and inherited by photos inside), or directly to loose photos. Places and people use the shared lists; name is free text.
+            Applied to uploaded folders (and inherited by photos inside). If Album above is empty and you are uploading flat files, Name also becomes the new album folder. Places and people use the shared lists; name is free text.
           </p>
           <PhotoStaticMetadataFields
             v-model:places="places"

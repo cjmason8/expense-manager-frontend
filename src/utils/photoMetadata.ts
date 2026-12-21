@@ -76,6 +76,31 @@ export function photoDisplayName(fileName: string | undefined, metaDataChunk?: s
   return fallback
 }
 
+/**
+ * Label for a photo/video tile or title. Prefers metadata name, but when that
+ * name is only the parent album identity (inherited on upload), keep fileName
+ * so items in a folder stay distinguishable.
+ */
+export function photoMediaLabel(
+  fileName: string | undefined,
+  metaDataChunk?: string | null,
+  albumFileName?: string | null,
+  albumMetaDataChunk?: string | null,
+) {
+  const display = photoDisplayName(fileName, metaDataChunk)
+  const original = fileName?.trim() || ''
+  if (!original || display === original)
+    return display
+
+  if (albumFileName) {
+    const albumName = photoDisplayName(albumFileName, albumMetaDataChunk)
+    if (albumName && display.toLowerCase() === albumName.toLowerCase())
+      return original
+  }
+
+  return display
+}
+
 const ALBUM_PART_SUFFIX = /\s*[-–—]?\s*Part\s*(\d+)$/i
 const ALBUM_MONTH_YEAR_SUFFIX = /\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{4})(?:\s+\((\d+)\))?$/i
 
