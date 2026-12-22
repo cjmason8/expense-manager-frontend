@@ -19,6 +19,7 @@ declare global {
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
   const addColumn: typeof import('./src/utils/calcTable')['addColumn']
   const addRow: typeof import('./src/utils/calcTable')['addRow']
+  const albumDateRangeFromMedia: typeof import('./src/utils/photoDates')['albumDateRangeFromMedia']
   const alphaDashValidator: typeof import('./src/@core/utils/validators')['alphaDashValidator']
   const alphaValidator: typeof import('./src/@core/utils/validators')['alphaValidator']
   const apiFetch: typeof import('./src/utils/apiFetch')['apiFetch']
@@ -444,6 +445,7 @@ declare module 'vue' {
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly addColumn: UnwrapRef<typeof import('./src/utils/calcTable')['addColumn']>
     readonly addRow: UnwrapRef<typeof import('./src/utils/calcTable')['addRow']>
+    readonly albumDateRangeFromMedia: UnwrapRef<typeof import('./src/utils/photoDates')['albumDateRangeFromMedia']>
     readonly alphaDashValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['alphaDashValidator']>
     readonly alphaValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['alphaValidator']>
     readonly apiFetch: UnwrapRef<typeof import('./src/utils/apiFetch')['apiFetch']>

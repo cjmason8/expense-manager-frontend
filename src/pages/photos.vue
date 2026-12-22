@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import type { Document } from '@/types/document'
 import type { PhotoSearchParams } from '@/types/photo'
 import { usePhotosStore } from '@/stores/photosStore'
-import { photoDateLabel, toIsoDate } from '@/utils/photoDates'
+import { albumDateRangeFromMedia, mergePhotoDatesIntoChunk, photoDateLabel, toIsoDate } from '@/utils/photoDates'
 import { isVideoFileName } from '@/utils/photoMedia'
 import {
   folderMediaCountLabel,
@@ -366,6 +366,7 @@ async function confirmMoveSelectedMedia() {
       }
     })
 
+    syncSelectedFolderDatesFromMedia()
     movingSelected.value = false
     moveProgress.value = null
     clearMediaSelection()
@@ -373,8 +374,10 @@ async function confirmMoveSelectedMedia() {
   catch (error) {
     console.error('Failed to move selected media:', error)
     moveError.value = axiosErrorMessage(error, 'Could not move selected items.')
-    if (completedCount)
+    if (completedCount) {
       moveError.value += ` Moved ${completedCount} of ${ids.length} before the error.`
+      syncSelectedFolderDatesFromMedia()
+    }
     movingSelected.value = false
   }
 }
@@ -458,6 +461,7 @@ async function deleteSelectedMedia() {
     for (const id of ids)
       removeMediaFromLists(id)
 
+    syncSelectedFolderDatesFromMedia()
     clearMediaSelection()
   }
   catch (error) {
@@ -677,6 +681,7 @@ async function saveEditPhoto() {
       metaDataChunk: updated.metaDataChunk ?? metaDataChunk,
     }
     replaceMediaInLists(selectedPhoto.value)
+    syncSelectedFolderDatesFromMedia()
     editPhotoDialog.value = false
   }
   catch (error) {
@@ -778,6 +783,23 @@ function removeMediaFromLists(mediaId: string | number) {
   folderVideos.value = folderVideos.value.filter(item => String(item.id) !== id)
 }
 
+function syncSelectedFolderDatesFromMedia() {
+  if (!selectedFolder.value)
+    return
+
+  const range = albumDateRangeFromMedia([...folderPhotos.value, ...folderVideos.value])
+  const metaDataChunk = mergePhotoDatesIntoChunk(selectedFolder.value.metaDataChunk, range)
+
+  selectedFolder.value = {
+    ...selectedFolder.value,
+    metaDataChunk,
+  }
+
+  const index = folders.value.findIndex(item => String(item.id) === String(selectedFolder.value?.id))
+  if (index >= 0)
+    folders.value[index] = { ...folders.value[index], ...selectedFolder.value }
+}
+
 async function deleteSelectedPhoto() {
   if (!selectedPhoto.value?.id || deletingPhoto.value)
     return
@@ -795,6 +817,7 @@ async function deleteSelectedPhoto() {
 
     await photosStore.deletePhoto(mediaId)
     removeMediaFromLists(mediaId)
+    syncSelectedFolderDatesFromMedia()
     backFromPhoto()
   }
   catch (error) {

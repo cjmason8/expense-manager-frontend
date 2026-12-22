@@ -82,6 +82,50 @@ export function photoDateLabel(metaDataChunk?: string | null): string {
   }
 }
 
+/** Earliest/latest capture dates across photo/video metadata chunks. */
+export function albumDateRangeFromMedia(
+  media: Array<{ metaDataChunk?: string | null }>,
+): { dateFrom: Date | null; dateTo: Date | null } {
+  let dateFrom: Date | null = null
+  let dateTo: Date | null = null
+
+  for (const item of media) {
+    if (!item.metaDataChunk?.trim())
+      continue
+
+    try {
+      const parsed = JSON.parse(item.metaDataChunk)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        continue
+
+      const fromDates = collectDateStrings((parsed as Record<string, unknown>)[PHOTO_DATE_FROM_KEY])
+        .map(parseMetaDate)
+        .filter((d): d is Date => d != null)
+      const toDates = collectDateStrings((parsed as Record<string, unknown>)[PHOTO_DATE_TO_KEY])
+        .map(parseMetaDate)
+        .filter((d): d is Date => d != null)
+      const all = [...fromDates, ...toDates]
+      if (!all.length)
+        continue
+
+      const itemFrom = (fromDates.length ? fromDates : all)
+        .reduce((a, b) => (a.getTime() <= b.getTime() ? a : b))
+      const itemTo = (toDates.length ? toDates : all)
+        .reduce((a, b) => (a.getTime() >= b.getTime() ? a : b))
+
+      if (!dateFrom || itemFrom.getTime() < dateFrom.getTime())
+        dateFrom = itemFrom
+      if (!dateTo || itemTo.getTime() > dateTo.getTime())
+        dateTo = itemTo
+    }
+    catch {
+      // Ignore malformed metadata on a single item.
+    }
+  }
+
+  return { dateFrom, dateTo }
+}
+
 export function mergePhotoDatesIntoChunk(
   chunk: string | undefined,
   dates: { dateFrom?: Date | null; dateTo?: Date | null; singleDate?: Date | null },
