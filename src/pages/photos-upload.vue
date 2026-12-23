@@ -476,8 +476,8 @@ async function importFromGoogleShare() {
   const chunk = buildUploadMetaDataChunk()
   const applyFolderFromToPhotos = shouldApplyFolderFromToPhotos()
 
-  // Always merge when the user picked an existing album (camping month-year,
-  // trip+year, or plain). Only allocate a new Part / dated sibling when the
+  // Always merge when the user picked an existing album (Camping month-year,
+  // Part N, or plain). Only allocate a new Part / dated sibling when the
   // destination name is typed fresh and does not match a folder.
   const mergeIntoExisting = uploadingIntoExisting.value
 
@@ -669,10 +669,11 @@ function goBack() {
       <VCardTitle>Destination album</VCardTitle>
       <VCardText>
         <p class="text-caption text-medium-emphasis mb-3">
-          Pick an existing album to add into, or type a new folder name. If the name already exists
-          (or dated variants like “Camping Lerderderg May 2026”), a new album gets a month-year
-          suffix and the plain folder is renamed. For local drops you can leave this blank to use
-          the dropped folder name.
+          Pick an existing album to add into, or type a new folder name. If a Camping name already
+          exists (or dated variants like “Camping Lerderderg May 2026”), a new album gets a
+          month-year suffix and the plain folder is renamed. Other names, including trip places
+          such as Thailand or Asia, get Part 1 / Part 2. For local drops you can leave this blank
+          to use the dropped folder name.
         </p>
         <VCombobox
           v-model="targetFolderName"
@@ -703,7 +704,7 @@ function goBack() {
           </template>
           <template v-else>
             A new album based on <strong>{{ destinationFolderName }}</strong> will be created
-            (month-year or Part N if that trip/place name is already used).
+            (month-year if that Camping name is already used, otherwise Part N).
           </template>
         </p>
       </VCardText>
