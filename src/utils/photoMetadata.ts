@@ -128,6 +128,25 @@ export function photoAlbumLabel(fileName: string | undefined, metaDataChunk?: st
   return display
 }
 
+/**
+ * Hover lines for an album tile: original folder name, then place and people
+ * from metadata when present.
+ */
+export function photoAlbumHoverLines(fileName: string | undefined, metaDataChunk?: string | null): string[] {
+  const lines: string[] = []
+  const original = fileName?.trim()
+  if (original)
+    lines.push(original)
+
+  const parsed = parsePhotoStaticMetadata(metaDataChunk)
+  if (parsed.places.length)
+    lines.push(`${parsed.places.length === 1 ? 'Place' : 'Places'}: ${parsed.places.join(', ')}`)
+  if (parsed.people.length)
+    lines.push(`People: ${parsed.people.join(', ')}`)
+
+  return lines
+}
+
 /** e.g. "12 photos", "3 videos", "12 photos · 3 videos" */
 export function folderMediaCountLabel(
   photoCount?: number | null,

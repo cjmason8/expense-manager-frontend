@@ -152,6 +152,7 @@ declare global {
   const parseTotalInput: typeof import('./src/utils/maintenanceTotal')['parseTotalInput']
   const passwordValidator: typeof import('./src/@core/utils/validators')['passwordValidator']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
+  const photoAlbumHoverLines: typeof import('./src/utils/photoMetadata')['photoAlbumHoverLines']
   const photoAlbumLabel: typeof import('./src/utils/photoMetadata')['photoAlbumLabel']
   const photoDateLabel: typeof import('./src/utils/photoDates')['photoDateLabel']
   const photoDisplayName: typeof import('./src/utils/photoMetadata')['photoDisplayName']
@@ -577,6 +578,7 @@ declare module 'vue' {
     readonly parseTotalInput: UnwrapRef<typeof import('./src/utils/maintenanceTotal')['parseTotalInput']>
     readonly passwordValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
+    readonly photoAlbumHoverLines: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoAlbumHoverLines']>
     readonly photoAlbumLabel: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoAlbumLabel']>
     readonly photoDateLabel: UnwrapRef<typeof import('./src/utils/photoDates')['photoDateLabel']>
     readonly photoDisplayName: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoDisplayName']>

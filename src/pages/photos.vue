@@ -11,6 +11,7 @@ import {
   folderMediaCountLabel,
   mergePhotoStaticMetadata,
   parsePhotoStaticMetadata,
+  photoAlbumHoverLines,
   photoAlbumLabel,
   photoMediaLabel,
 } from '@/utils/photoMetadata'
@@ -1037,9 +1038,19 @@ onBeforeUnmount(() => {
                 :key="String(folder.id)"
                 type="button"
                 class="photo-folder-tile"
-                :title="folder.fileName || undefined"
                 @click="openFolder(folder)"
               >
+                <VTooltip
+                  activator="parent"
+                  location="top"
+                >
+                  <div
+                    v-for="line in photoAlbumHoverLines(folder.fileName, folder.metaDataChunk)"
+                    :key="line"
+                  >
+                    {{ line }}
+                  </div>
+                </VTooltip>
                 <VIcon
                   icon="ri-folder-line"
                   size="28"
@@ -1128,7 +1139,20 @@ onBeforeUnmount(() => {
 
     <VCard v-else-if="view === 'folder'">
       <VCardTitle class="d-flex align-center justify-space-between flex-wrap gap-2">
-        <span :title="selectedFolder?.fileName || undefined">{{ photoAlbumLabel(selectedFolder?.fileName, selectedFolder?.metaDataChunk) }}</span>
+        <span>
+          {{ photoAlbumLabel(selectedFolder?.fileName, selectedFolder?.metaDataChunk) }}
+          <VTooltip
+            activator="parent"
+            location="top"
+          >
+            <div
+              v-for="line in photoAlbumHoverLines(selectedFolder?.fileName, selectedFolder?.metaDataChunk)"
+              :key="line"
+            >
+              {{ line }}
+            </div>
+          </VTooltip>
+        </span>
         <div class="d-flex flex-wrap gap-2">
           <VBtn
             v-if="!selectionMode"
