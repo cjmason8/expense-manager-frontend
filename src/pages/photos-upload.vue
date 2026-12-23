@@ -7,7 +7,7 @@ import { usePhotosStore } from '@/stores/photosStore'
 import { toIsoDate } from '@/utils/photoDates'
 import { extractPhotoCaptureDate } from '@/utils/photoExifDate'
 import { mergePhotoStaticMetadata, photoAlbumLabel } from '@/utils/photoMetadata'
-import { remapPathsIntoFolder } from '@/utils/photoUploadPaths'
+import { pathSafeAlbumName, remapPathsIntoFolder } from '@/utils/photoUploadPaths'
 
 interface PendingUpload {
   file: File
@@ -82,6 +82,9 @@ const places = ref<string[]>([])
 const photoName = ref('')
 const people = ref<string[]>([])
 
+/** Loose files plus a Name: put them in an album with that name unless unticked. */
+const createAlbumFromName = ref(true)
+
 /** Album folder name: pick existing or type a new name (required for Google import). */
 const targetFolderName = ref<string | { title?: string; value?: string } | null>('')
 const albumFolders = ref<Document[]>([])
@@ -139,6 +142,17 @@ const isSinglePhotoUpload = computed(() =>
   && pending.value.length === 1
   && !pending.value[0].relativePath.includes('/'),
 )
+
+/** Several loose files with no album chosen: these would land outside any album. */
+const isLooseFilesUpload = computed(() =>
+  !canResumeJob.value
+  && !hasShareImport.value
+  && !destinationFolderName.value
+  && pending.value.length > 1
+  && pending.value.every(item => !item.relativePath.includes('/')),
+)
+
+const albumNameFromPhotoName = computed(() => pathSafeAlbumName(photoNameTrimmed.value))
 
 const showMetadataFields = computed(() => pendingCount.value > 0 || hasShareImport.value)
 
@@ -414,6 +428,7 @@ function clearStaticMetadata() {
   places.value = []
   photoName.value = ''
   people.value = []
+  createAlbumFromName.value = true
   exifFolderDateBaseline.value = null
 }
 
@@ -586,7 +601,12 @@ async function upload() {
   }
 
   const files = pending.value.map(item => item.file)
-  const destination = destinationFolderName.value
+
+  const newAlbumFromName = isLooseFilesUpload.value && createAlbumFromName.value
+    ? albumNameFromPhotoName.value
+    : ''
+
+  const destination = destinationFolderName.value || newAlbumFromName
 
   const relativePaths = destination
     ? remapPathsIntoFolder(pending.value.map(item => item.relativePath), destination)
@@ -915,6 +935,26 @@ function goBack() {
             v-model:name="photoName"
             v-model:people="people"
           />
+          <template v-if="isLooseFilesUpload">
+            <VCheckbox
+              v-if="albumNameFromPhotoName"
+              v-model="createAlbumFromName"
+              :label="`Put these ${pendingCount} files in a new album called “${albumNameFromPhotoName}”`"
+              hide-details
+              class="mt-3"
+            />
+            <p class="text-caption text-medium-emphasis mt-2 mb-0">
+              <template v-if="!albumNameFromPhotoName">
+                No album chosen, so these files won’t be in an album. Enter a Name here to create one, or pick an album at the top.
+              </template>
+              <template v-else-if="createAlbumFromName">
+                If that album already exists, a separate one is created (such as Part 2). To add to an existing album, pick it at the top.
+              </template>
+              <template v-else>
+                These files won’t be in an album. The name is only saved on each photo.
+              </template>
+            </p>
+          </template>
         </VCardText>
       </VCard>
 

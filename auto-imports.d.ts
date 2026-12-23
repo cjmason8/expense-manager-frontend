@@ -116,6 +116,7 @@ declare global {
   const mapStores: typeof import('pinia')['mapStores']
   const mapWritableState: typeof import('pinia')['mapWritableState']
   const markRaw: typeof import('vue')['markRaw']
+  const matchPendingJobPath: typeof import('./src/utils/photoUploadPaths')['matchPendingJobPath']
   const mediaContentType: typeof import('./src/utils/photoMedia')['mediaContentType']
   const mergePhotoDatesIntoChunk: typeof import('./src/utils/photoDates')['mergePhotoDatesIntoChunk']
   const mergePhotoStaticMetadata: typeof import('./src/utils/photoMetadata')['mergePhotoStaticMetadata']
@@ -151,6 +152,7 @@ declare global {
   const parsePhotoStaticMetadata: typeof import('./src/utils/photoMetadata')['parsePhotoStaticMetadata']
   const parseTotalInput: typeof import('./src/utils/maintenanceTotal')['parseTotalInput']
   const passwordValidator: typeof import('./src/@core/utils/validators')['passwordValidator']
+  const pathSafeAlbumName: typeof import('./src/utils/photoUploadPaths')['pathSafeAlbumName']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
   const photoAlbumHoverLines: typeof import('./src/utils/photoMetadata')['photoAlbumHoverLines']
   const photoAlbumLabel: typeof import('./src/utils/photoMetadata')['photoAlbumLabel']
@@ -542,6 +544,7 @@ declare module 'vue' {
     readonly mapStores: UnwrapRef<typeof import('pinia')['mapStores']>
     readonly mapWritableState: UnwrapRef<typeof import('pinia')['mapWritableState']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
+    readonly matchPendingJobPath: UnwrapRef<typeof import('./src/utils/photoUploadPaths')['matchPendingJobPath']>
     readonly mediaContentType: UnwrapRef<typeof import('./src/utils/photoMedia')['mediaContentType']>
     readonly mergePhotoDatesIntoChunk: UnwrapRef<typeof import('./src/utils/photoDates')['mergePhotoDatesIntoChunk']>
     readonly mergePhotoStaticMetadata: UnwrapRef<typeof import('./src/utils/photoMetadata')['mergePhotoStaticMetadata']>
@@ -577,6 +580,7 @@ declare module 'vue' {
     readonly parsePhotoStaticMetadata: UnwrapRef<typeof import('./src/utils/photoMetadata')['parsePhotoStaticMetadata']>
     readonly parseTotalInput: UnwrapRef<typeof import('./src/utils/maintenanceTotal')['parseTotalInput']>
     readonly passwordValidator: UnwrapRef<typeof import('./src/@core/utils/validators')['passwordValidator']>
+    readonly pathSafeAlbumName: UnwrapRef<typeof import('./src/utils/photoUploadPaths')['pathSafeAlbumName']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
     readonly photoAlbumHoverLines: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoAlbumHoverLines']>
     readonly photoAlbumLabel: UnwrapRef<typeof import('./src/utils/photoMetadata')['photoAlbumLabel']>

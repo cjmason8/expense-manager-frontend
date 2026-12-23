@@ -51,3 +51,40 @@ export function remapPathsIntoFolder(relativePaths: string[], targetFolder: stri
 
   return relativePaths.map(path => remapPathIntoFolder(path, targetFolder, sharedTop))
 }
+
+/** Album name safe to use as a single path segment (slashes become spaces, as on the server). */
+export function pathSafeAlbumName(name: string): string {
+  return (name || '').replace(/[\\/]/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+function albumBaseName(name: string): string {
+  return pathSafeAlbumName(name)
+    .replace(/\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}$/i, '')
+    .replace(/ ?[-–—]? ?Part ?\d+$/i, '')
+    .toLowerCase()
+}
+
+/**
+ * Server path for a local file, or null when the job is not waiting for it.
+ * The server may have put the job in a renamed album (`Asia/a.jpg` →
+ * `Asia - Part 2/a.jpg`), and loose files may belong to an album job on resume.
+ */
+export function matchPendingJobPath(
+  localPath: string,
+  pendingPaths: Set<string>,
+  jobFolderName?: string | null,
+): string | null {
+  const path = (localPath || '').replace(/\\/g, '/').replace(/^\/+/, '')
+  if (pendingPaths.has(path))
+    return path
+  if (!jobFolderName)
+    return null
+
+  const slash = path.indexOf('/')
+  if (slash >= 0 && albumBaseName(path.slice(0, slash)) !== albumBaseName(jobFolderName))
+    return null
+
+  const candidate = `${jobFolderName}/${path.slice(slash + 1)}`
+
+  return pendingPaths.has(candidate) ? candidate : null
+}

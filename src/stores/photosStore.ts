@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/authStore'
 import type { Document } from '@/types/document'
 import type { PhotoSearchParams, PhotoSearchResults, PhotoUploadJob } from '@/types/photo'
 import { photoUploadErrorMessage } from '@/utils/photoUploadError'
+import { matchPendingJobPath } from '@/utils/photoUploadPaths'
 
 const jsonHeaders = {
   'Content-Type': 'application/json',
@@ -490,6 +491,7 @@ export const usePhotosStore = defineStore('photos', () => {
     files: File[],
     relativePaths: string[],
     pendingPaths: string[] | undefined,
+    jobFolderName?: string | null,
   ) => {
     if (!pendingPaths?.length)
       return { files: [] as File[], relativePaths: [] as string[] }
@@ -499,8 +501,8 @@ export const usePhotosStore = defineStore('photos', () => {
     const outPaths: string[] = []
 
     for (let i = 0; i < files.length; i++) {
-      const path = (relativePaths[i] ?? files[i].name).replace(/^\/+/, '')
-      if (pendingSet.has(path)) {
+      const path = matchPendingJobPath(relativePaths[i] ?? files[i].name, pendingSet, jobFolderName)
+      if (path) {
         outFiles.push(files[i])
         outPaths.push(path)
       }
@@ -654,7 +656,7 @@ export const usePhotosStore = defineStore('photos', () => {
       applyJobToUi(job, { status: 'uploading' })
       startJobPolling()
 
-      const pending = filterPendingLocalFiles(files, normalizedPaths, job.pendingRelativePaths)
+      const pending = filterPendingLocalFiles(files, normalizedPaths, job.pendingRelativePaths, job.folderName)
       if (!pending.files.length) {
         const refreshed = await fetchUploadJob(job.id)
 
@@ -714,7 +716,7 @@ export const usePhotosStore = defineStore('photos', () => {
     applyJobToUi(latest, { status: 'uploading', message: '' })
     startJobPolling()
 
-    const pending = filterPendingLocalFiles(files, normalizedPaths, latest.pendingRelativePaths)
+    const pending = filterPendingLocalFiles(files, normalizedPaths, latest.pendingRelativePaths, latest.folderName)
     if (!pending.files.length) {
       finishJobUi(latest)
 
