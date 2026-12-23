@@ -13,6 +13,9 @@ const jsonHeaders = {
 
 const ACTIVE_JOB_STORAGE_KEY = 'expense-manager-photo-upload-job'
 
+/** Job folder name the server uses for loose photos that are not in an album. */
+const LOOSE_PHOTOS_FOLDER_NAME = 'photos'
+
 export interface PhotoUploadProgress {
   percent: number
   loadedBytes: number
@@ -32,6 +35,9 @@ export const usePhotosStore = defineStore('photos', () => {
   const uploadProgress = ref<PhotoUploadProgress | null>(null)
   const uploadMessage = ref('')
   const uploadFileCount = ref(0)
+
+  /** Album from the last completed upload; null for loose photos. */
+  const uploadedAlbum = ref<{ jobId: string; folderName: string } | null>(null)
   const activeJob = ref<PhotoUploadJob | null>(null)
   const isUploading = computed(() => uploadStatus.value === 'uploading')
 
@@ -69,6 +75,7 @@ export const usePhotosStore = defineStore('photos', () => {
     uploadProgress.value = null
     uploadMessage.value = ''
     uploadFileCount.value = 0
+    uploadedAlbum.value = null
   }
 
   const persistActiveJobId = (jobId: string | null) => {
@@ -325,6 +332,22 @@ export const usePhotosStore = defineStore('photos', () => {
     return response.data as PhotoUploadJob
   }
 
+  /** The server can rename an album as its job completes, so re-read the name. */
+  const resolveUploadedAlbumName = async () => {
+    const album = uploadedAlbum.value
+    if (!album)
+      return ''
+
+    try {
+      const job = await fetchUploadJob(album.jobId)
+
+      return job.folderName || album.folderName
+    }
+    catch {
+      return album.folderName
+    }
+  }
+
   const fetchActiveUploadJob = async () => {
     const response = await axios.get('/photos/jobs/active', {
       headers: { Accept: 'application/json' },
@@ -563,6 +586,9 @@ export const usePhotosStore = defineStore('photos', () => {
       uploadMessage.value = job.failedCount > 0
         ? `Uploaded ${job.uploadedCount} of ${job.totalCount} photo(s) (${job.failedCount} failed).`
         : `Uploaded ${job.uploadedCount} photo(s).`
+      uploadedAlbum.value = job.folderName && job.folderName !== LOOSE_PHOTOS_FOLDER_NAME
+        ? { jobId: job.id, folderName: job.folderName }
+        : null
       persistActiveJobId(null)
       activeJob.value = null
     }
@@ -1074,6 +1100,8 @@ export const usePhotosStore = defineStore('photos', () => {
     uploadProgress,
     uploadMessage,
     uploadFileCount,
+    uploadedAlbum,
+    resolveUploadedAlbumName,
     activeJob,
     isUploading,
     hasActiveServerJob,

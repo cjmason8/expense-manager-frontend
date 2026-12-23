@@ -23,6 +23,7 @@ const {
   uploadProgress,
   uploadStatus,
   uploadMessage,
+  uploadedAlbum,
   activeJob,
   hasActiveServerJob,
   canCancelUpload,
@@ -640,6 +641,12 @@ async function cancelJob() {
   }
 }
 
+async function openUploadedAlbum() {
+  const folder = await photosStore.resolveUploadedAlbumName()
+  if (folder)
+    router.push({ name: 'photos', query: { folder } })
+}
+
 function goBack() {
   router.push({ name: 'photos' })
 }
@@ -957,6 +964,14 @@ function goBack() {
       @click:close="photosStore.clearUploadFeedback()"
     >
       {{ uploadMessage }}
+      <RouterLink
+        v-if="uploadedAlbum"
+        :to="{ name: 'photos', query: { folder: uploadedAlbum.folderName } }"
+        class="font-weight-medium text-decoration-underline"
+        @click.exact.capture.prevent.stop="openUploadedAlbum"
+      >
+        Open {{ uploadedAlbum.folderName }}
+      </RouterLink>
     </VAlert>
 
     <VCard

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { format } from 'date-fns'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import type { Document } from '@/types/document'
 import type { PhotoSearchParams } from '@/types/photo'
 import { usePhotosStore } from '@/stores/photosStore'
@@ -18,6 +18,7 @@ import {
 
 type PhotosView = 'results' | 'folder' | 'photo'
 
+const route = useRoute()
 const router = useRouter()
 const photosStore = usePhotosStore()
 
@@ -869,7 +870,29 @@ async function downloadPhoto() {
   }
 }
 
-onMounted(runSearch)
+/** Open the album named in ?folder=, e.g. from the upload success link. */
+async function openFolderFromQuery() {
+  const name = typeof route.query.folder === 'string' ? route.query.folder.trim() : ''
+  if (!name)
+    return
+
+  try {
+    const folder = (await photosStore.listAlbumFolders()).find(item => item.fileName === name)
+    if (folder)
+      await openFolder(folder)
+    else
+      errorMessage.value = `Folder "${name}" was not found.`
+  }
+  catch (error) {
+    console.error('Failed to open linked folder:', error)
+    errorMessage.value = axiosErrorMessage(error, 'Could not open folder.')
+  }
+}
+
+onMounted(async () => {
+  await runSearch()
+  await openFolderFromQuery()
+})
 
 onBeforeUnmount(() => {
   clearPhotoPreview()
