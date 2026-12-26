@@ -23,6 +23,7 @@ export interface PhotoUploadJob {
   totalCount: number
   uploadedCount: number
   failedCount: number
+  skippedCount?: number
   pendingCount: number
   percentComplete: number
   created?: string

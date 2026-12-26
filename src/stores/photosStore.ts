@@ -585,9 +585,17 @@ export const usePhotosStore = defineStore('photos', () => {
     if (job.status === 'COMPLETED') {
       uploadStatus.value = 'success'
       uploadProgress.value = null
-      uploadMessage.value = job.failedCount > 0
-        ? `Uploaded ${job.uploadedCount} of ${job.totalCount} photo(s) (${job.failedCount} failed).`
-        : `Uploaded ${job.uploadedCount} photo(s).`
+
+      const skipped = job.skippedCount ?? 0
+      const saved = Math.max(0, job.uploadedCount - skipped)
+      if (job.failedCount > 0)
+        uploadMessage.value = `Uploaded ${saved} of ${job.totalCount} photo(s) (${job.failedCount} failed).`
+      else if (skipped > 0 && saved === 0)
+        uploadMessage.value = `No new photos saved. ${skipped} skipped because the filename was already in the album.`
+      else if (skipped > 0)
+        uploadMessage.value = `Uploaded ${saved} photo(s). ${skipped} skipped because the filename was already in the album.`
+      else
+        uploadMessage.value = `Uploaded ${saved} photo(s).`
       uploadedAlbum.value = job.folderName && job.folderName !== LOOSE_PHOTOS_FOLDER_NAME
         ? { jobId: job.id, folderName: job.folderName }
         : null
@@ -900,16 +908,31 @@ export const usePhotosStore = defineStore('photos', () => {
   const thumbnailObjectUrls = new Map<string, string>()
   const previewObjectUrls = new Map<string, string>()
 
-  /** Bumped after a rotate so cached object URLs and browser caches are not reused. */
-  const mediaVersions = reactive(new Map<string, number>())
+  const MEDIA_VERSION_KEY = 'photo-media-versions'
+
+  /** Changes the image URL so a browser does not reuse a picture cached before this fix. */
+  const MEDIA_CACHE_GENERATION = 1
+
+  const readMediaVersions = () => {
+    try {
+      const raw = localStorage.getItem(MEDIA_VERSION_KEY)
+      const parsed = raw ? JSON.parse(raw) as Record<string, number> : {}
+
+      return new Map(Object.entries(parsed).map(([id, version]) => [id, Number(version) || 0]))
+    }
+    catch {
+      return new Map<string, number>()
+    }
+  }
+
+  const mediaVersions = reactive(readMediaVersions())
 
   const mediaVersion = (id: string | number) => mediaVersions.get(String(id)) ?? 0
 
-  const versionParams = (id: string | number) => {
-    const version = mediaVersion(id)
-
-    return version ? { v: version } : {}
-  }
+  const versionParams = (id: string | number) => ({
+    g: MEDIA_CACHE_GENERATION,
+    v: mediaVersion(id),
+  })
 
   /** Authenticated fetch — raw <img src> cannot send the Cognito Bearer token. */
   const getThumbnailObjectUrl = async (id: string | number) => {
@@ -1005,6 +1028,7 @@ export const usePhotosStore = defineStore('photos', () => {
     const key = String(photoId)
 
     mediaVersions.set(key, mediaVersion(key) + 1)
+    localStorage.setItem(MEDIA_VERSION_KEY, JSON.stringify(Object.fromEntries(mediaVersions)))
     for (const cache of [thumbnailObjectUrls, previewObjectUrls]) {
       for (const [cacheKey, url] of cache) {
         if (cacheKey.startsWith(`${key}@`)) {
