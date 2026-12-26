@@ -40,7 +40,7 @@ function clear() {
   src.value = ''
 }
 
-watch(() => props.photoId, () => {
+watch(() => [props.photoId, photosStore.mediaVersion(props.photoId)], () => {
   load()
 }, { immediate: true })
 

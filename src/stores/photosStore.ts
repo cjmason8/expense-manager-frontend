@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 
 import { useAuthStore } from '@/stores/authStore'
 import type { Document } from '@/types/document'
@@ -900,9 +900,20 @@ export const usePhotosStore = defineStore('photos', () => {
   const thumbnailObjectUrls = new Map<string, string>()
   const previewObjectUrls = new Map<string, string>()
 
+  /** Bumped after a rotate so cached object URLs and browser caches are not reused. */
+  const mediaVersions = reactive(new Map<string, number>())
+
+  const mediaVersion = (id: string | number) => mediaVersions.get(String(id)) ?? 0
+
+  const versionParams = (id: string | number) => {
+    const version = mediaVersion(id)
+
+    return version ? { v: version } : {}
+  }
+
   /** Authenticated fetch — raw <img src> cannot send the Cognito Bearer token. */
   const getThumbnailObjectUrl = async (id: string | number) => {
-    const key = String(id)
+    const key = `${id}@${mediaVersion(id)}`
     const cached = thumbnailObjectUrls.get(key)
 
     if (cached)
@@ -910,6 +921,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
     const response = await axios.get(`/photos/${id}/thumbnail`, {
       responseType: 'blob',
+      params: versionParams(id),
       headers: { Accept: 'image/jpeg,image/*' },
     })
 
@@ -922,7 +934,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
   /** Screen-sized JPEG for viewing (not the original camera file). */
   const getPreviewObjectUrl = async (id: string | number) => {
-    const key = String(id)
+    const key = `${id}@${mediaVersion(id)}`
     const cached = previewObjectUrls.get(key)
 
     if (cached)
@@ -930,6 +942,7 @@ export const usePhotosStore = defineStore('photos', () => {
 
     const response = await axios.get(`/photos/${id}/preview`, {
       responseType: 'blob',
+      params: versionParams(id),
       headers: { Accept: 'image/jpeg,image/*' },
     })
 
@@ -977,6 +990,29 @@ export const usePhotosStore = defineStore('photos', () => {
       { metaDataChunk },
       { headers: jsonHeaders },
     )
+
+    return response.data as Document
+  }
+
+  /** Save a rotated copy of the photo (90, -90 or 180 degrees). */
+  const rotatePhoto = async (photoId: string | number, degrees: 90 | -90 | 180) => {
+    const response = await axios.post(
+      `/photos/${photoId}/rotate`,
+      { degrees },
+      { headers: jsonHeaders },
+    )
+
+    const key = String(photoId)
+
+    mediaVersions.set(key, mediaVersion(key) + 1)
+    for (const cache of [thumbnailObjectUrls, previewObjectUrls]) {
+      for (const [cacheKey, url] of cache) {
+        if (cacheKey.startsWith(`${key}@`)) {
+          URL.revokeObjectURL(url)
+          cache.delete(cacheKey)
+        }
+      }
+    }
 
     return response.data as Document
   }
@@ -1062,6 +1098,7 @@ export const usePhotosStore = defineStore('photos', () => {
     const response = await axios.get(`/photos/${id}/content`, {
       responseType: 'blob',
       headers: { Accept: mediaType },
+      params: versionParams(id),
     })
 
     const blob = response.data instanceof Blob
@@ -1121,6 +1158,8 @@ export const usePhotosStore = defineStore('photos', () => {
     listFolderPhotos,
     updateFolder,
     updatePhoto,
+    rotatePhoto,
+    mediaVersion,
     deleteFolder,
     deletePhoto,
     deletePhotos,

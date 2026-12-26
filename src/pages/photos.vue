@@ -64,6 +64,7 @@ const photoPreviewUrl = ref('')
 const photoPreviewOwned = ref(false)
 const photoLoadingFull = ref(false)
 const photoZoom = ref(1)
+const rotatingPhoto = ref(false)
 const photoReturnView = ref<PhotosView>('results')
 const downloading = ref(false)
 const selectedIsVideo = computed(() => isVideoFileName(selectedPhoto.value?.fileName))
@@ -193,6 +194,34 @@ function setPhotoPreview(url: string, owned: boolean) {
 
 function zoomIn() {
   photoZoom.value = Math.min(PHOTO_ZOOM_MAX, Math.round((photoZoom.value + PHOTO_ZOOM_STEP) * 100) / 100)
+}
+
+async function rotateSelectedPhoto(degrees: 90 | -90 | 180) {
+  const photo = selectedPhoto.value
+  if (!photo?.id || rotatingPhoto.value)
+    return
+
+  rotatingPhoto.value = true
+  errorMessage.value = ''
+  try {
+    await photosStore.rotatePhoto(photo.id, degrees)
+    if (selectedPhoto.value?.id !== photo.id)
+      return
+
+    photoZoom.value = 1
+
+    const previewUrl = await photosStore.getPreviewObjectUrl(photo.id)
+    if (selectedPhoto.value?.id === photo.id)
+      setPhotoPreview(previewUrl, false)
+  }
+  catch (error) {
+    console.error('Failed to rotate photo:', error)
+    if (selectedPhoto.value?.id === photo.id)
+      errorMessage.value = axiosErrorMessage(error, 'Could not rotate photo.')
+  }
+  finally {
+    rotatingPhoto.value = false
+  }
 }
 
 function zoomOut() {
@@ -1396,6 +1425,24 @@ onBeforeUnmount(() => {
               :disabled="photoZoom >= PHOTO_ZOOM_MAX"
               aria-label="Zoom in"
               @click="zoomIn"
+            />
+            <VBtn
+              variant="tonal"
+              icon="ri-anticlockwise-line"
+              :loading="rotatingPhoto"
+              :disabled="!selectedPhoto?.id || rotatingPhoto"
+              aria-label="Rotate left"
+              title="Rotate left"
+              @click="rotateSelectedPhoto(-90)"
+            />
+            <VBtn
+              variant="tonal"
+              icon="ri-clockwise-line"
+              :loading="rotatingPhoto"
+              :disabled="!selectedPhoto?.id || rotatingPhoto"
+              aria-label="Rotate right"
+              title="Rotate right"
+              @click="rotateSelectedPhoto(90)"
             />
           </template>
           <VBtn
